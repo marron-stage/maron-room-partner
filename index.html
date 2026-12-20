@@ -1302,7 +1302,7 @@
         </div>
       </div>
 
-      <video id="marronHomeVideo" class="hidden-source-video" playsinline webkit-playsinline muted autoplay loop preload="auto"></video>
+      <video id="marronHomeVideo" class="hidden-source-video" playsinline webkit-playsinline muted autoplay preload="auto"></video>
       <audio id="homeAudio" loop preload="none"></audio>
     </section>
 
@@ -1752,7 +1752,9 @@
             if (marronHomeVideo && marronHomeVideo.muted) {
               marronHomeVideo.muted = false;
             }
-            if (marronHomeVideo && marronHomeVideo.paused && marronHomeVideo.getAttribute('src')) {
+            if (marronHomeVideo && marronHomeVideo.ended) {
+              Behavior.handleVideoEnded(Behavior.currentVideoKey);
+            } else if (marronHomeVideo && marronHomeVideo.paused && marronHomeVideo.getAttribute('src')) {
               marronHomeVideo.play().catch(() => {});
             }
             if (isHomeBgmOn && !this.activeBgmSource && (!homeAudio || homeAudio.paused)) {
@@ -2390,17 +2392,19 @@
       const homeBubble = document.getElementById('homeBubble');
 
       const LOW_POSE_KEYS = new Set(['sleep', 'down', 'stretch']);
-      const LOOPABLE_POSES = new Set(['sit', 'sleep']);
+      const FOREVER_LOOP_POSES = new Set(['sleep']);
       // 全11本の3Dマロン動画のサイズ＆足元を均一化
       const DEFAULT_3D_TUNING = { scale: 0.84, anchorY: 82.0 };
       const VIDEO_TUNING = {};
 
       const Behavior = {
-        mode: 'sit', // 'sit' | 'down' | 'sweet' | 'pet' | 'sleep' | 'reaction'
+        mode: 'sit',
         basePose: 'sit',
         currentVideoKey: '',
-        reactionTimer: null,
-        idleTimer: null,
+        lastRandomPose: '',
+        sitCyclesRemaining: 1,
+        fallbackEndTimer: null,
+        pendingTalkPose: null,
 
         getSpot() {
           const isCompactLandscape = isLandscapeView() && window.innerHeight <= 500;
@@ -2413,26 +2417,61 @@
           return { x: 0.53, y: 0.81 };
         },
 
-        setVideo(key, loop = true, onEnded = null) {
+        clearFallbackTimer() {
+          clearTimeout(this.fallbackEndTimer);
+          this.fallbackEndTimer = null;
+        },
+
+        armFallbackEndTimer(expectedKey, onFinish) {
+          this.clearFallbackTimer();
+          const setSafeTimeout = () => {
+            this.clearFallbackTimer();
+            const dur = Number.isFinite(marronHomeVideo.duration) && marronHomeVideo.duration > 1
+              ? marronHomeVideo.duration * 1000 + 2500
+              : 16500;
+            this.fallbackEndTimer = setTimeout(() => {
+              if (this.currentVideoKey === expectedKey && !marronHomeVideo.loop) {
+                onFinish();
+              }
+            }, dur);
+          };
+          if (marronHomeVideo.readyState >= 1) setSafeTimeout();
+          else {
+            marronHomeVideo.addEventListener('loadedmetadata', setSafeTimeout, { once: true });
+            this.fallbackEndTimer = setTimeout(() => {
+              if (this.currentVideoKey === expectedKey && !marronHomeVideo.loop) onFinish();
+            }, 16500);
+          }
+        },
+
+        setVideo(key, loop = false, onEnded = null) {
           const resolved = ASSETS.videos[key] ? key : 'sit';
           const url = ASSETS.videos[resolved];
           const shouldMute = !isUnlocked || currentActiveRoom !== 'home-room' || document.hidden;
-          if (this.currentVideoKey === resolved && marronHomeVideo.loop === loop && !marronHomeVideo.paused) {
-            marronHomeVideo.muted = shouldMute;
-            return;
-          }
+
+          this.clearFallbackTimer();
+          const isSameSrc = marronHomeVideo.getAttribute('src') === url;
           this.currentVideoKey = resolved;
           marronHomeVideo.onended = onEnded;
           marronHomeVideo.loop = loop;
           marronHomeVideo.muted = shouldMute;
-          if (marronHomeVideo.getAttribute('src') !== url) {
+
+          if (!isSameSrc) {
             // iOSでユーザー許可状態がリセットされにくいようload()は呼ばずsrc直接更新
             marronHomeVideo.setAttribute('src', url);
+          } else if (!loop) {
+            // 同じ動画をもう一度最初から再生（おすわり継続など）
+            try { marronHomeVideo.currentTime = 0; } catch (e) {}
           }
+
           marronHomeVideo.play().catch(() => {
             marronHomeVideo.muted = true;
             marronHomeVideo.play().catch(() => {});
           });
+
+          if (!loop && onEnded) {
+            this.armFallbackEndTimer(resolved, onEnded);
+          }
           this.applyLayout();
         },
 
@@ -2442,32 +2481,85 @@
           });
         },
 
-        setPose(poseKey, announceMsg = null) {
-          clearTimeout(this.reactionTimer);
-          const resolved = ASSETS.videos[poseKey] ? poseKey : 'sit';
-          this.mode = resolved;
-          this.syncActiveChip(resolved);
-          if (announceMsg) showBubble(announceMsg, 4200);
+        pickNextRandomPose() {
+          // 語りかけ内容から予約されたしぐさがあれば、今の動画終了後に自然に再生
+          if (this.pendingTalkPose && ASSETS.videos[this.pendingTalkPose]) {
+            const queued = this.pendingTalkPose;
+            this.pendingTalkPose = null;
+            this.lastRandomPose = queued;
+            return queued;
+          }
+          // お家部屋では自然な暮らし動作だけがランダムに出る（ねんねは出さない）
+          const basePool = (activeTimeCategory === 'night' || activeTimeCategory === 'midnight')
+            ? ['down', 'down', 'sweet', 'stretch', 'lookout', 'drink']
+            : ['down', 'sweet', 'stretch', 'lookout', 'walk', 'drink', 'bark'];
+          const filtered = basePool.filter(p => p !== this.lastRandomPose && p !== this.currentVideoKey);
+          const pool = filtered.length > 0 ? filtered : basePool;
+          const next = pool[Math.floor(Math.random() * pool.length)];
+          this.lastRandomPose = next;
+          return next;
+        },
 
-          const shouldLoop = LOOPABLE_POSES.has(resolved) || (isFocusTimerRunning && resolved === 'down');
-          if (shouldLoop) {
-            if (LOOPABLE_POSES.has(resolved)) this.basePose = resolved;
-            this.setVideo(resolved, true, null);
+        // 動画が最後まで再生し終わった瞬間（onended）に次の動画へシームレスにバトンタッチ
+        handleVideoEnded(finishedKey) {
+          this.clearFallbackTimer();
+          if (this.currentVideoKey !== finishedKey) return;
+          if (currentActiveRoom !== 'home-room' || document.hidden || isPettingActive) return;
+
+          if (isFocusTimerRunning) {
+            this.setPose('down', null);
+            return;
+          }
+
+          // ロック解除前はおすわりを静かに繰り返す
+          if (!isUnlocked) {
+            this.setPose('sit', null, true);
+            return;
+          }
+
+          if (finishedKey === 'sit') {
+            if (this.sitCyclesRemaining > 1) {
+              this.sitCyclesRemaining--;
+              this.setVideo('sit', false, () => this.handleVideoEnded('sit'));
+            } else {
+              const nextPose = this.pickNextRandomPose();
+              this.setPose(nextPose, null);
+            }
           } else {
-            // 5秒・8秒の3D動画を最後まで綺麗に1回再生してから自然におすわりへ戻る
-            const finish = () => {
-              clearTimeout(this.reactionTimer);
-              if (this.mode !== resolved) return;
-              const nextBase = isFocusTimerRunning ? 'down' : 'sit';
-              this.setPose(nextBase, null);
-            };
-            this.setVideo(resolved, false, finish);
-            this.reactionTimer = setTimeout(finish, 12500);
+            // 反応・ランダムしぐさが終了したら、基本はおすわりへ戻り（75%）、たまにそのまま次のしぐさへ（25%）
+            if (Math.random() < 0.75) {
+              this.setPose('sit', null);
+            } else {
+              const nextPose = this.pickNextRandomPose();
+              this.setPose(nextPose, null);
+            }
           }
         },
 
-        triggerReaction(videoKey, soundKey, message, particles = null, maxDurationMs = 12500) {
-          clearTimeout(this.reactionTimer);
+        setPose(poseKey, announceMsg = null, keepSitCount = false) {
+          this.clearFallbackTimer();
+          const resolved = ASSETS.videos[poseKey] ? poseKey : 'sit';
+          this.mode = resolved;
+          this.syncActiveChip(resolved);
+          if (announceMsg) showBubble(announceMsg, 4400);
+
+          if (resolved === 'sit' && !keepSitCount) {
+            // おすわりを1〜2回最後まで再生してから次のランダムしぐさへ行く
+            this.sitCyclesRemaining = Math.random() < 0.55 ? 1 : 2;
+          }
+
+          const shouldForeverLoop = FOREVER_LOOP_POSES.has(resolved) || (isFocusTimerRunning && resolved === 'down');
+          if (shouldForeverLoop) {
+            this.basePose = resolved;
+            this.setVideo(resolved, true, null);
+          } else {
+            if (resolved === 'sit') this.basePose = 'sit';
+            this.setVideo(resolved, false, () => this.handleVideoEnded(resolved));
+          }
+        },
+
+        triggerReaction(videoKey, soundKey, message, particles = null) {
+          this.clearFallbackTimer();
           const resolved = ASSETS.videos[videoKey] ? videoKey : 'sweet';
           this.mode = 'reaction';
           this.syncActiveChip(resolved);
@@ -2486,47 +2578,15 @@
             }
           }
 
-          if (LOOPABLE_POSES.has(resolved)) {
+          if (FOREVER_LOOP_POSES.has(resolved)) {
             this.basePose = resolved;
             this.mode = resolved;
             this.setVideo(resolved, true, null);
             return;
           }
 
-          const finish = () => {
-            clearTimeout(this.reactionTimer);
-            if (this.mode !== 'reaction') return;
-            const nextBase = isFocusTimerRunning ? 'down' : 'sit';
-            this.setPose(nextBase, null);
-          };
-          // 5秒・8秒の動画終了(onended)に合わせてピッタリ戻る
-          this.setVideo(resolved, false, finish);
-          this.reactionTimer = setTimeout(finish, maxDurationMs);
-        },
-
-        // ランダムで自然なしぐさを挟む暮らしサイクル（眠る動画はランダムには出さない）
-        scheduleNextRandomMoment() {
-          clearTimeout(this.idleTimer);
-          const delayMs = 11000 + Math.random() * 10000;
-          this.idleTimer = setTimeout(() => {
-            this.scheduleNextRandomMoment();
-            if (!isUnlocked || currentActiveRoom !== 'home-room' || document.hidden || isPettingActive) return;
-            if (this.mode === 'reaction' || this.mode === 'pet') return;
-
-            if (isFocusTimerRunning) {
-              if (this.currentVideoKey !== 'down') this.setPose('down', null);
-              return;
-            }
-
-            // お家部屋では自然な暮らし動作だけがランダムに出る（ねんねは出さない）
-            const pool = (activeTimeCategory === 'night' || activeTimeCategory === 'midnight')
-              ? ['sit', 'sit', 'down', 'down', 'sweet', 'stretch', 'lookout']
-              : ['sit', 'sit', 'down', 'sweet', 'stretch', 'lookout', 'walk', 'drink', 'bark'];
-            const nextPose = pool[Math.floor(Math.random() * pool.length)];
-            if (nextPose !== this.currentVideoKey) {
-              this.setPose(nextPose, null);
-            }
-          }, delayMs);
+          // 5秒・8秒・10秒どんな長さでも必ず最後まで再生し終わってから次へ進む
+          this.setVideo(resolved, false, () => this.handleVideoEnded(resolved));
         },
 
         // 毎フレームではなく動画切替・リサイズ・時間帯変化時だけDOMを更新して超軽量化
@@ -2814,7 +2874,7 @@
         const chosen = pool[Math.floor(Math.random() * pool.length)];
         const chosenText = typeof chosen === 'string' ? chosen : chosen.text;
         recentReplyHistory.push(chosenText);
-        if (recentReplyHistory.length > 8) recentReplyHistory.shift();
+        if (recentReplyHistory.length > 40) recentReplyHistory.shift();
         return chosen;
       }
 
@@ -3138,15 +3198,14 @@
         const msg = pickFresh(useWeekday ? weekdayList : timeList);
         if (!msg) return;
 
-        showBubble(msg, 4600);
+        showBubble(msg, 5000);
 
-        // 語りかけ内容に合わせて自然な軽いしぐさを連動（おすわり中のみ、ねんねは出さない）
-        if (Behavior.mode === 'sit' && Math.random() < 0.45) {
-          if (/のび|ストレッチ|背筋|深呼吸/.test(msg)) Behavior.setPose('stretch', null);
-          else if (/窓|外|鳥|空|お月|夕日|夕焼け|光/.test(msg)) Behavior.setPose('lookout', null);
-          else if (/水分|お水|飲み物/.test(msg)) Behavior.setPose('drink', null);
-        }
-      }, 19000);
+        // 今の動画を途中で切らず、終わったタイミングで語りかけに合うしぐさへ自然に繋ぐ
+        if (/のび|ストレッチ|背筋|深呼吸/.test(msg)) Behavior.pendingTalkPose = 'stretch';
+        else if (/窓|外|鳥|空|お月|夕日|夕焼け|光|カーテン/.test(msg)) Behavior.pendingTalkPose = 'lookout';
+        else if (/水分|お水|飲み物|コップ/.test(msg)) Behavior.pendingTalkPose = 'drink';
+        else if (/お散歩|歩い/.test(msg)) Behavior.pendingTalkPose = 'walk';
+      }, 17000);
 
       /* ==================================================================
          13. お知らせ・コイン・ミッション
@@ -3275,7 +3334,8 @@
               updateHomeBgmByTime(true);
               syncBgmBtnUI();
             }
-            marronHomeVideo.play().catch(() => {});
+            if (marronHomeVideo.ended) Behavior.setPose('sit', null);
+            else marronHomeVideo.play().catch(() => {});
           } else if (currentActiveRoom === 'counsel-room') {
             if (!talkVideo.getAttribute('src')) {
               talkVideo.setAttribute('src', ASSETS.videos.talk);
@@ -3294,7 +3354,8 @@
           sleepVideo.play().catch(() => {});
         } else if (currentActiveRoom === 'home-room' && isUnlocked) {
           marronHomeVideo.muted = false;
-          marronHomeVideo.play().catch(() => {});
+          if (marronHomeVideo.ended) Behavior.setPose('sit', null);
+          else marronHomeVideo.play().catch(() => {});
           isHomeBgmOn = true;
           updateHomeBgmByTime(true);
           syncBgmBtnUI();
@@ -3436,7 +3497,6 @@
       setInterval(updateTimeAndRoom, 1000);
       Behavior.setPose('sit', null);
       Behavior.applyLayout();
-      Behavior.scheduleNextRandomMoment();
 
       let lastFrameTs = performance.now();
       function mainLoop(nowTs) {

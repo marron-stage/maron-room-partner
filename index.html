@@ -1666,19 +1666,46 @@
           }
         },
 
+        // BGMのバイナリデータ先読み（パスコード入力中にダウンロードだけ終わらせておく）
+        bgmRawCache: {},
+        bgmRawLoading: {},
+
+        prefetchBgmRaw(url) {
+          if (isFileProtocol || !url || this.bgmBuffers[url] || this.bgmRawCache[url] || this.bgmRawLoading[url]) return;
+          const p = fetch(url)
+            .then(res => (res.ok ? res.arrayBuffer() : null))
+            .then(arr => {
+              if (arr) this.bgmRawCache[url] = arr;
+              return arr;
+            })
+            .catch(() => null)
+            .finally(() => { delete this.bgmRawLoading[url]; });
+          this.bgmRawLoading[url] = p;
+        },
+
         // iOS/HTTPS向け：BGMをAudioBufferでデコード再生（<video>再生で絶対に強制停止されない！）
         async loadBgmBuffer(url) {
           if (this.bgmBuffers[url]) return this.bgmBuffers[url];
           if (this.bgmLoading[url]) return this.bgmLoading[url];
           const p = (async () => {
             try {
-              const res = await fetch(url);
-              if (!res.ok) return null;
-              const arr = await res.arrayBuffer();
+              let arr = this.bgmRawCache[url];
+              if (!arr && this.bgmRawLoading[url]) {
+                arr = await this.bgmRawLoading[url];
+              }
+              if (!arr) {
+                const res = await fetch(url);
+                if (!res.ok) return null;
+                arr = await res.arrayBuffer();
+              } else {
+                // decodeAudioDataはArrayBufferをdetachするためコピーを渡す
+                arr = arr.slice(0);
+              }
               const ctx = this.init();
               if (!ctx) return null;
               const decoded = await ctx.decodeAudioData(arr);
               this.bgmBuffers[url] = decoded;
+              delete this.bgmRawCache[url];
               return decoded;
             } catch (e) {
               return null;
@@ -1915,6 +1942,9 @@
       document.querySelectorAll('.key-btn[data-key]').forEach(btn => {
         btn.addEventListener('click', () => {
           AudioEngine.init();
+          // 1桁目タップ時点で現在時間帯BGMのデコードまで先に始めておき、解除直後から即鳴らす
+          const catUrl = ASSETS.bgm[getEffectiveCategory()] || ASSETS.bgm.day;
+          AudioEngine.loadBgmBuffer(catUrl);
           if (currentPin.length < 4) {
             currentPin += btn.getAttribute('data-key');
             updateDots();
@@ -2235,7 +2265,7 @@
       let activeBgSlot = 'A';
       let lastBgUrl = '';
       let currentBgmCategory = '';
-      let isHomeBgmOn = false;
+      let isHomeBgmOn = true;
 
       function syncBgmBtnUI() {
         if (!homeBgmBtn) return;
@@ -2417,27 +2447,32 @@
                 if (keyMode === 'blue') {
                   const maxRG = r > g ? r : g;
                   const blueDiff = b - maxRG;
-                  // 明るいブルーバック ＋ 足元に落ちた暗い青影（黒毛は無彩色なので保護）の両方を綺麗に抜く
-                  if (
-                    (b > 102 && b > r * 1.24 && b > g * 1.13) ||
-                    (b > 42 && blueDiff > 14 && b > r * 1.36 && b > g * 1.16)
-                  ) {
+                  const isFootZone = y > targetH * 0.58;
+
+                  // ①純度の高い明るいブルーバックのみ完全透過（黒柴の毛並み・暗い影・瞳を保護）
+                  // ②足元エリアだけ、床に落ちた濃いブルーバック影も追加で抜く
+                  const isBrightBlueBg = (b > 116 && blueDiff > 28 && b > r * 1.32 && b > g * 1.16);
+                  const isFootBlueShadow = isFootZone && (b > 64 && blueDiff > 24 && b > r * 1.52 && b > g * 1.22);
+
+                  if (isBrightBlueBg || isFootBlueShadow) {
                     data[i + 3] = 0;
                     continue;
                   }
-                  if (
-                    (b > 86 && b > r * 1.13 && b > g * 1.06) ||
-                    (b > 36 && blueDiff > 8 && b > r * 1.22 && b > g * 1.09)
-                  ) {
-                    const exR = (b / (r + 1) - 1.13) / 0.12;
-                    const exG = (b / (g + 1) - 1.06) / 0.08;
-                    const k = Math.max(0, Math.min(1, Math.min(exR, exG)));
+
+                  // 外側エッジのやわらかな半透明フェザー（blueDiffが十分大きい青だけ）
+                  const isBrightEdge = (b > 104 && blueDiff > 18 && b > r * 1.20 && b > g * 1.10);
+                  const isFootEdge = isFootZone && (b > 56 && blueDiff > 16 && b > r * 1.36 && b > g * 1.14);
+
+                  if (isBrightEdge || isFootEdge) {
+                    const baseDiff = isBrightEdge ? 18 : 16;
+                    const k = Math.max(0, Math.min(1, (blueDiff - baseDiff) / 12));
                     alpha = Math.round((1 - k) * 255);
                     data[i + 3] = alpha;
-                    b = maxRG + blueDiff * 0.15;
-                  } else if (blueDiff > 5 && b > 38) {
-                    // 輪郭のわずかな青反射（スピル）を抑える
-                    b = maxRG + blueDiff * 0.55;
+                    // 青フリンジだけ抑える
+                    b = maxRG + blueDiff * 0.22;
+                  } else if (blueDiff > 8 && b > 48) {
+                    // マロン本体に乗った青い環境光の反射（スピル）だけを自然に抑え、不透明のまま保つ
+                    b = maxRG + blueDiff * 0.48;
                   }
                 } else {
                   if (g > 105 && g > r * 1.25 && g > b * 1.14) {
@@ -2473,6 +2508,33 @@
                 if (y > maxY) maxY = y;
                 if (rowMinX < minX) minX = rowMinX;
                 if (rowMaxX > maxX) maxX = rowMaxX;
+              }
+            }
+
+            // 内側保護パス：マロン本体の内側に孤立して透けかかったピクセルを不透明に復元
+            if (trackBodyMetrics && maxY > minY + 16) {
+              const yStart = Math.max(4, minY + 3);
+              const yEnd = Math.min(targetH - 5, maxY - 3);
+              const xStart = Math.max(4, minX + 3);
+              const xEnd = Math.min(targetW - 5, maxX - 3);
+              for (let y = yStart; y <= yEnd; y++) {
+                const rowOff = y * targetW;
+                for (let x = xStart; x <= xEnd; x++) {
+                  const idx = (rowOff + x) * 4;
+                  if (data[idx + 3] >= 245) continue;
+                  // 上下左右4px先が不透明なマロン本体に囲まれていれば、誤抜けなので不透明に復元
+                  const aL = data[(rowOff + x - 4) * 4 + 3];
+                  const aR = data[(rowOff + x + 4) * 4 + 3];
+                  const aU = data[((y - 4) * targetW + x) * 4 + 3];
+                  const aD = data[((y + 4) * targetW + x) * 4 + 3];
+                  if (aL > 210 && aR > 210 && aU > 210 && aD > 210) {
+                    data[idx + 3] = 255;
+                    const maxRG = data[idx] > data[idx + 1] ? data[idx] : data[idx + 1];
+                    if (data[idx + 2] > maxRG) {
+                      data[idx + 2] = Math.round(maxRG + (data[idx + 2] - maxRG) * 0.35);
+                    }
+                  }
+                }
               }
             }
 
@@ -3444,6 +3506,9 @@
       });
 
       updateTimeAndRoom();
+      // パスコード入力画面の時点で現在時間帯BGMを裏で先読みし、解除直後から即デフォルトBGMオンにする
+      AudioEngine.prefetchBgmRaw(ASSETS.bgm[getEffectiveCategory()] || ASSETS.bgm.day);
+      syncBgmBtnUI();
       setInterval(updateTimeAndRoom, 1000);
       Behavior.setPose('sit', null);
       Behavior.scheduleNextRandomMoment();

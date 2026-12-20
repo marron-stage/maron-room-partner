@@ -1279,13 +1279,18 @@
 
       <!-- 下部：スマホ親指向け 超シンプル1行バー（吹き出しがマロンへ飛んでいく） -->
       <div id="partnerDock">
-        <!-- 🐾タップで開くしぐさドロワー（9:16 6本） -->
+        <!-- 🐾タップで開くしぐさドロワー（完全3Dマロン 全11本） -->
         <div id="actionDrawer">
           <button class="behavior-chip active" data-pose="sit">🐾 おすわり</button>
           <button class="behavior-chip" data-pose="bark">🐶 ワンワン</button>
           <button class="behavior-chip" data-pose="down">🍀 ふせ</button>
           <button class="behavior-chip" data-pose="sweet">💕 甘える</button>
           <button class="behavior-chip" data-pose="pet">✨ なでなで</button>
+          <button class="behavior-chip" data-pose="stretch">🌿 のび〜っ</button>
+          <button class="behavior-chip" data-pose="lookout">🪟 窓を眺める</button>
+          <button class="behavior-chip" data-pose="treat">🍪 おやつ</button>
+          <button class="behavior-chip" data-pose="drink">💧 お水</button>
+          <button class="behavior-chip" data-pose="walk">🐕 お散歩</button>
           <button class="behavior-chip" data-pose="sleep">💤 ねんね</button>
         </div>
 
@@ -1414,13 +1419,18 @@
           midnight: 'assets/bgm_midnight.mp3'
         },
         videos: {
-          // お家部屋 3Dマロン動画（音声付き・全4本統一）
+          // お家・添い寝 3Dマロン完全コレクション（音声付き・全11本）
           sit: 'assets/maron_3d_sit.mp4',
           bark: 'assets/maron_3d_happy.mp4',
           down: 'assets/maron_3d_down.mp4',
           sweet: 'assets/maron_3d_sweet.mp4',
-          pet: 'assets/maron_3d_sweet.mp4',
-          sleep: 'assets/marron_sleep.mp4',
+          stretch: 'assets/maron_3d_stretch.mp4',
+          pet: 'assets/maron_3d_pet.mp4',
+          lookout: 'assets/maron_3d_lookout.mp4',
+          treat: 'assets/maron_3d_treat.mp4',
+          drink: 'assets/maron_3d_drink.mp4',
+          walk: 'assets/maron_3d_walk.mp4',
+          sleep: 'assets/maron_3d_sleep.mp4',
           // 相談部屋（タブを開いた時だけ遅延読み込み）
           talk: 'assets/marron_talk.mp4',
           bury: 'assets/bury_and_bloom.mp4',
@@ -2245,7 +2255,7 @@
                 data[i + 1] = Math.min(255, g * tint.g);
                 data[i + 2] = Math.min(255, b * tint.b);
 
-                if (trackBodyMetrics && alpha > 190) {
+                if (alpha > 190) {
                   rowOpaque++;
                   if (x < rowMinX) rowMinX = x;
                   if (x > rowMaxX) rowMaxX = x;
@@ -2253,7 +2263,7 @@
               }
 
               // ノイズを除いてマロン本体の行だけ計測
-              if (trackBodyMetrics && rowOpaque >= 5) {
+              if (rowOpaque >= 5) {
                 opaqueTotal += rowOpaque;
                 if (y < minY) minY = y;
                 if (y > maxY) maxY = y;
@@ -2262,8 +2272,8 @@
               }
             }
 
-            // 内側保護パス：マロン本体の内側に孤立して透けかかったピクセルを不透明に復元
-            if (trackBodyMetrics && maxY > minY + 16) {
+            // 内側保護パス：お家・添い寝どちらもマロン本体の黒毛や内側が透けないよう不透明に復元
+            if (maxY > minY + 16) {
               const yStart = Math.max(4, minY + 3);
               const yEnd = Math.min(targetH - 5, maxY - 3);
               const xStart = Math.max(4, minX + 3);
@@ -2273,7 +2283,6 @@
                 for (let x = xStart; x <= xEnd; x++) {
                   const idx = (rowOff + x) * 4;
                   if (data[idx + 3] >= 245) continue;
-                  // 上下左右4px先が不透明なマロン本体に囲まれていれば、誤抜けなので不透明に復元
                   const aL = data[(rowOff + x - 4) * 4 + 3];
                   const aR = data[(rowOff + x + 4) * 4 + 3];
                   const aU = data[((y - 4) * targetW + x) * 4 + 3];
@@ -2380,16 +2389,11 @@
       const shadowCore = document.getElementById('shadowCore');
       const homeBubble = document.getElementById('homeBubble');
 
-      const LOW_POSE_KEYS = new Set(['sleep', 'down']);
+      const LOW_POSE_KEYS = new Set(['sleep', 'down', 'stretch']);
       const LOOPABLE_POSES = new Set(['sit', 'sleep']);
-      // 全3Dマロン動画（sit / happy / down / sweet）のサイズ＆足元を均一化
-      const VIDEO_TUNING = {
-        sit:   { scale: 0.84, anchorY: 82.0 },
-        bark:  { scale: 0.84, anchorY: 82.0 },
-        down:  { scale: 0.84, anchorY: 82.0 },
-        sweet: { scale: 0.84, anchorY: 82.0 },
-        pet:   { scale: 0.84, anchorY: 82.0 }
-      };
+      // 全11本の3Dマロン動画のサイズ＆足元を均一化
+      const DEFAULT_3D_TUNING = { scale: 0.84, anchorY: 82.0 };
+      const VIDEO_TUNING = {};
 
       const Behavior = {
         mode: 'sit', // 'sit' | 'down' | 'sweet' | 'pet' | 'sleep' | 'reaction'
@@ -2458,11 +2462,11 @@
               this.setPose(nextBase, null);
             };
             this.setVideo(resolved, false, finish);
-            this.reactionTimer = setTimeout(finish, 11000);
+            this.reactionTimer = setTimeout(finish, 12500);
           }
         },
 
-        triggerReaction(videoKey, soundKey, message, particles = null, maxDurationMs = 11000) {
+        triggerReaction(videoKey, soundKey, message, particles = null, maxDurationMs = 12500) {
           clearTimeout(this.reactionTimer);
           const resolved = ASSETS.videos[videoKey] ? videoKey : 'sweet';
           this.mode = 'reaction';
@@ -2514,10 +2518,10 @@
               return;
             }
 
-            // お家部屋ではおすわり・ふせ・甘える・たまにワンワンだけが自然に出る（ねんねは出さない）
+            // お家部屋では自然な暮らし動作だけがランダムに出る（ねんねは出さない）
             const pool = (activeTimeCategory === 'night' || activeTimeCategory === 'midnight')
-              ? ['sit', 'sit', 'down', 'down', 'sweet']
-              : ['sit', 'sit', 'down', 'sweet', 'sweet', 'bark'];
+              ? ['sit', 'sit', 'down', 'down', 'sweet', 'stretch', 'lookout']
+              : ['sit', 'sit', 'down', 'sweet', 'stretch', 'lookout', 'walk', 'drink', 'bark'];
             const nextPose = pool[Math.floor(Math.random() * pool.length)];
             if (nextPose !== this.currentVideoKey) {
               this.setPose(nextPose, null);
@@ -2529,7 +2533,7 @@
         applyLayout() {
           const spot = this.getSpot();
           const aspect = LiveMetrics.aspect || (9 / 16);
-          const tuning = VIDEO_TUNING[this.currentVideoKey] || { scale: 1.0, anchorY: 76.5 };
+          const tuning = VIDEO_TUNING[this.currentVideoKey] || DEFAULT_3D_TUNING;
           let baseH;
           if (isLandscapeView()) {
             const ratio = window.innerHeight <= 500 ? 0.56 : 0.62;
@@ -2633,14 +2637,19 @@
         actionDrawerBtn.classList.toggle('active', open);
       });
 
-      // しぐさドロワー（実在する9:16 6本・すべて動画実音声付き）
+      // しぐさドロワー（完全3Dマロン 全11本・すべて動画実音声付き）
       const POSE_CONFIG = {
-        sit:   { msg: 'ここでおすわりしてそばにいるワン🐾' },
-        bark:  { msg: 'ワンワン！今日も元気いっぱいだワン🐶' },
-        down:  { msg: 'ペタ〜っ…隣でまったりしてるワン🍀' },
-        sweet: { msg: 'クーン…そばにいられて嬉しいワン💕' },
-        pet:   { msg: 'えへへ…なでなで最高だワン✨' },
-        sleep: { msg: 'すやすや…静かにそばで眠るワン💤' }
+        sit:     { msg: 'ここでおすわりしてそばにいるワン🐾' },
+        bark:    { msg: 'ワンワン！今日も元気いっぱいだワン🐶' },
+        down:    { msg: 'ペタ〜っ…隣でまったりしてるワン🍀' },
+        sweet:   { msg: 'クーン…そばにいられて嬉しいワン💕' },
+        pet:     { msg: 'えへへ…なでなでうっとりだワン✨' },
+        stretch: { msg: 'ん〜〜っ、のび〜〜っ！肩の力ぬこ🌿' },
+        lookout: { msg: '窓の外、いい眺めだワン…あっ、見てたの？🪟' },
+        treat:   { msg: 'サクサクもぐもぐ…おいしいワン！🍪' },
+        drink:   { msg: 'ペロペロ…冷たくておいしいワン💧' },
+        walk:    { msg: 'トコトコ〜♪ お部屋をお散歩してくるワン🐕' },
+        sleep:   { msg: 'すやすや…クーン…静かにそばで眠るワン💤' }
       };
 
       document.querySelectorAll('.behavior-chip').forEach(chip => {
@@ -2690,8 +2699,8 @@
           coins += 3;
           updateCoinDisplay();
           document.body.classList.remove('calm-mode');
-          const msg = 'おつかれさま！よくがんばったワン☕ ひと休みしよ✨（🪙+3）';
-          Behavior.triggerReaction('bark', null, msg, ['🎉', '☕', '✨', '🐾'], 4800);
+          const msg = 'おつかれさま！大きくのびしてひと休みしよワン☕（🪙+3）';
+          Behavior.triggerReaction('stretch', null, msg, ['🎉', '☕', '🌿', '✨'], 10000);
         }
       }
 
@@ -2782,20 +2791,190 @@
         };
       }
 
-      function matchReplyRule(inputText) {
-        const normalized = inputText.trim().toLowerCase();
-        for (const rule of (repliesData.rules || [])) {
-          if ((rule.keywords || []).some(kw => normalized.includes(kw.toLowerCase()))) {
-            return {
-              text: rule.replies[Math.floor(Math.random() * rule.replies.length)],
-              motion: rule.motion || 'sit',
-              sound: rule.sound || 'sit',
-              particles: rule.particles || ['🐾', '✨']
-            };
+      function cleanExtractedTopic(raw) {
+        if (!raw) return '';
+        let t = raw.trim()
+          .replace(/^(?:今日|きょう|さっき|いま|今|これから|ちょっと|すごく|めっちゃ|めちゃくちゃ|ほんと|本当に|なんだか|なんか|ずっと|まだ|もう|やっぱり|やっぱ|でも|あと|ちなみに)[、,\s]*/g, '')
+          .replace(/[、。！!？?♪〜~]+$/g, '')
+          .trim();
+        // 代名詞だけ・短すぎ・長すぎは誤抽出防止で除外
+        if (t.length < 2 || t.length > 14) return '';
+        if (/^(?:これ|それ|あれ|わたし|私|ぼく|僕|おれ|俺|自分|みんな|何か|なんか|こと|もの|マロン|あなた|君)$/.test(t)) return '';
+        return t;
+      }
+
+      const recentReplyHistory = [];
+      function pickFresh(list) {
+        if (!list || list.length === 0) return null;
+        const fresh = list.filter(item => {
+          const txt = typeof item === 'string' ? item : item.text;
+          return !recentReplyHistory.includes(txt);
+        });
+        const pool = fresh.length > 0 ? fresh : list;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        const chosenText = typeof chosen === 'string' ? chosen : chosen.text;
+        recentReplyHistory.push(chosenText);
+        if (recentReplyHistory.length > 8) recentReplyHistory.shift();
+        return chosen;
+      }
+
+      function tryPatternTopicReply(rawInput) {
+        const s = rawInput.trim().replace(/[。！!]+$/g, '');
+        if (s.length < 4 || s.length > 48) return null;
+
+        // マロン自身への呼びかけ・愛情表現は専用ルールへ譲る
+        if (/マロン.*(?:好き|大好き|かわいい|可愛い|いい子)/.test(s)) return null;
+
+        const patterns = [
+          {
+            re: /^(.{2,18}?)(?:を|が)?(?:食べた|たべた|食べてる|食べよう|食べる|作った|つくった)(?:よ|んだ|の|！|!)?$/,
+            motion: 'treat',
+            particles: ['🍪', '✨', '🐾'],
+            make: t => [
+              `「${t}」、おいしそうだワン！食べられてえらいね🍪✨`,
+              `わあ、${t}いいね〜！マロンもくんくんしたくなっちゃうワン🐾`,
+              `${t}でエネルギー補給だワン！おいしいもの食べると幸せになるよね🍪`
+            ]
+          },
+          {
+            re: /^(.{2,18}?)(?:を|が)?(?:飲んだ|のんだ|飲んでる|飲もう|飲む|淹れた|いれた)(?:よ|んだ|の)?$/,
+            motion: 'drink',
+            particles: ['💧', '☕', '✨'],
+            make: t => [
+              `${t}でひと息いいね〜！ほっとするワン☕💧`,
+              `わあ、${t}おいしそう！マロンもお水ペロペロしよっと💧✨`,
+              `${t}飲みながら、ゆっくりくつろいでね🐾`
+            ]
+          },
+          {
+            re: /^(.{2,20}?)(?:が|を|は)?(?:終わった|おわった|できた|出来た|クリアした|提出した|片付いた|やりきった)(?:よ|ぞ|ー|〜)?$/,
+            motion: 'stretch',
+            particles: ['🎉', '🌿', '✨'],
+            make: t => [
+              `「${t}」、最後までおつかれさま！！やりきって本当にすごいワン🎉✨`,
+              `${t}やり遂げたんだね！えらいっ🐾 大きく伸びしてひと休みしよ🌿`,
+              `やったー！${t}お疲れさま☕ 今日は自分にやさしくごほうびあげてね✨`
+            ]
+          },
+          {
+            re: /^(.{2,20}?)(?:を|の)?(?:がんばる|頑張る|がんばってる|頑張ってる|してる|している|やってる|始める|はじめる|中だよ|中)(?:よ|ね|ー)?$/,
+            motion: 'down',
+            particles: ['☕', '🌿', '🐾'],
+            make: t => [
+              `「${t}」、応援してるワン！マロンもすぐそばで見守ってるからね☕`,
+              `${t}がんばってるんだね、えらいワン🐾 無理せずマイペースにいこ！`,
+              `${t}のあいだ、マロンはここでふせして応援してるからね🌿✨`
+            ]
+          },
+          {
+            re: /^(.{2,20}?)(?:が|は|で)?(?:不安|怖い|こわい|つらい|辛い|しんどい|嫌だ|いやだ|苦手|緊張する|緊張してる)(?:だよ|なの|んだ|かも)?$/,
+            motion: 'sweet',
+            particles: ['🌸', '💕', '🍀'],
+            make: t => [
+              `「${t}」、しんどいよね…。大丈夫、マロンはずっと味方だから深呼吸しよ🌸`,
+              `${t}のこと、ひとりで抱え込まないでね。隣でずっと寄り添ってるワン💕`,
+              `クーン…${t}って緊張するよね。完璧じゃなくていいんだよ🍀`
+            ]
+          },
+          {
+            re: /^(.{2,20}?)(?:に|へ|を)?(?:行ってきた|行った|いった|買った|かった|見た|みた|観た|聴いた|聞いた)(?:よ|んだ|の)?$/,
+            motion: 'bark',
+            particles: ['🐾', '✨', '💕'],
+            make: t => [
+              `「${t}」、どうだった？お話ししてくれてうれしいワン🐾✨`,
+              `わあ、${t}いいね〜！楽しかったかな？また聞かせてね💕`,
+              `${t}してきたんだね！いい気分転換になってたら嬉しいワン🌿`
+            ]
+          },
+          {
+            re: /^(.{2,16}?)(?:が|は)?(?:大好き|好き|すき|最高|楽しい|たのしい|お気に入り)(?:だよ|なんだ|！)?$/,
+            motion: 'bark',
+            particles: ['✨', '💕', '🐾'],
+            make: t => [
+              `「${t}」いいよね〜！好きなものの話をしてるあなた、きらきらしてるワン✨`,
+              `${t}が大好きなんだね！マロンもいっしょに好きになっちゃいそう🐾💕`
+            ]
+          }
+        ];
+
+        for (const p of patterns) {
+          const m = s.match(p.re);
+          if (m && m[1]) {
+            const topic = cleanExtractedTopic(m[1]);
+            if (topic) {
+              return {
+                text: pickFresh(p.make(topic)),
+                motion: p.motion,
+                particles: p.particles
+              };
+            }
           }
         }
-        const fbs = repliesData.fallbackReplies || [];
-        return fbs[Math.floor(Math.random() * fbs.length)] || { text: 'うんうん、聞いてるワン🐾', motion: 'sit', sound: 'sit', particles: ['🐾'] };
+        return null;
+      }
+
+      function matchReplyRule(inputText) {
+        const raw = inputText.trim();
+        const normalized = raw.toLowerCase();
+
+        // 1. 具体的な出来事（「〇〇食べた」「〇〇終わった」等）を拾って即した返答を作る
+        const topicHit = tryPatternTopicReply(raw);
+        if (topicHit) return topicHit;
+
+        // 2. 優先度＋一致文字数スコアで最も文脈に合うルールを選択
+        let bestRule = null;
+        let bestScore = 0;
+        for (const rule of (repliesData.rules || [])) {
+          let hitCount = 0;
+          let maxKwLen = 0;
+          for (const kw of (rule.keywords || [])) {
+            const lkw = kw.toLowerCase();
+            if (normalized.includes(lkw)) {
+              hitCount++;
+              if (lkw.length > maxKwLen) maxKwLen = lkw.length;
+            }
+          }
+          if (hitCount > 0) {
+            const score = (rule.priority || 10) + hitCount * 2.2 + maxKwLen * 0.7;
+            if (score > bestScore) {
+              bestScore = score;
+              bestRule = rule;
+            }
+          }
+        }
+
+        if (bestRule) {
+          return {
+            text: pickFresh(bestRule.replies) || bestRule.replies[0],
+            motion: bestRule.motion || 'sit',
+            particles: bestRule.particles || ['🐾', '✨']
+          };
+        }
+
+        // 3. 疑問文（「〜かな？」「どう思う？」等）への寄り添い返答
+        if (/[？?]$|(?:かな|どう思う|どっち|いいかな|だろうか|でしょうか)$/.test(raw)) {
+          const qPick = pickFresh(repliesData.questionReplies);
+          if (qPick) return qPick;
+        }
+
+        // 4. 短いひとこと入力なら言葉をそっと拾って共感（辞書外の言葉にも自然に反応！）
+        const shortClean = cleanExtractedTopic(raw);
+        if (shortClean && shortClean.length <= 10 && Math.random() < 0.55) {
+          const echoLines = [
+            `「${shortClean}」かぁ〜！マロンにも教えてくれてうれしいワン🐾`,
+            `「${shortClean}」だね！うんうん、隣でしっぽ振りながら聞いてるよ✨`,
+            `「${shortClean}」かあ…！あなたとおしゃべりするの落ち着くワン🍀`
+          ];
+          return {
+            text: pickFresh(echoLines),
+            motion: Math.random() < 0.5 ? 'sweet' : 'lookout',
+            particles: ['🐾', '✨']
+          };
+        }
+
+        // 5. やさしい共感フォールバック（重複回避）
+        const fb = pickFresh(repliesData.fallbackReplies);
+        return fb || { text: 'うんうん、マロンちゃんとお話きいてるワン！🐾', motion: 'sit', particles: ['🐾'] };
       }
 
       function handleUserUtterance(rawText, source = 'text') {
@@ -2936,34 +3115,46 @@
           return;
         }
         const tapPool = [
-          { video: 'bark',  msg: 'ワンワン！呼んでくれたの？うれしいワン🐾', particles: ['🐾', '✨'] },
-          { video: 'sweet', msg: 'クーン…そばにいてくれて嬉しいワン💕', particles: ['💕', '🌸'] },
-          { video: 'down',  msg: 'ペタ〜っ…いつでも隣にいるからね🍀', particles: ['🍀', '✨'] },
-          { video: 'pet',   msg: 'えへへ…なでなでしてほしいワン💖', particles: ['💖', '🐾'] }
+          { video: 'bark',    msg: 'ワンワン！呼んでくれたの？うれしいワン🐾', particles: ['🐾', '✨'] },
+          { video: 'sweet',   msg: 'クーン…そばにいてくれて嬉しいワン💕', particles: ['💕', '🌸'] },
+          { video: 'pet',     msg: 'えへへ…なでなでしてほしいワン💖', particles: ['💖', '🐾'] },
+          { video: 'stretch', msg: 'ん〜〜っ、のび〜っ！いっしょに深呼吸しよ🌿', particles: ['🌿', '✨'] },
+          { video: 'lookout', msg: '窓の外を見てたワン！あっ、呼んだ？🪟', particles: ['🪟', '✨'] },
+          { video: 'down',    msg: 'ペタ〜っ…いつでも隣にいるからね🍀', particles: ['🍀', '✨'] }
         ];
         const pick = tapPool[Math.floor(Math.random() * tapPool.length)];
         Behavior.triggerReaction(pick.video, null, pick.msg, pick.particles);
       });
 
-      // 時間帯ごとの穏やかな独り言（作業タイマー中は静かに）
+      // 時間帯・曜日ごとの豊かな語りかけ（重複回避＋内容に合わせた軽いしぐさ連動）
       setInterval(() => {
         if (!isUnlocked || currentActiveRoom !== 'home-room' || document.hidden || isPettingActive || isFocusTimerRunning) return;
         if (homeBubble && homeBubble.style.display === 'block') return;
-        const list = repliesData.timeBasedMessages?.[activeTimeCategory];
-        if (list && list.length > 0) {
-          const msg = list[Math.floor(Math.random() * list.length)];
-          showBubble(msg, 3800);
+
+        const dayKey = String(new Date().getDay());
+        const weekdayList = repliesData.weekdayMessages?.[dayKey] || [];
+        const timeList = repliesData.timeBasedMessages?.[activeTimeCategory] || [];
+        const useWeekday = weekdayList.length > 0 && Math.random() < 0.22;
+        const msg = pickFresh(useWeekday ? weekdayList : timeList);
+        if (!msg) return;
+
+        showBubble(msg, 4600);
+
+        // 語りかけ内容に合わせて自然な軽いしぐさを連動（おすわり中のみ、ねんねは出さない）
+        if (Behavior.mode === 'sit' && Math.random() < 0.45) {
+          if (/のび|ストレッチ|背筋|深呼吸/.test(msg)) Behavior.setPose('stretch', null);
+          else if (/窓|外|鳥|空|お月|夕日|夕焼け|光/.test(msg)) Behavior.setPose('lookout', null);
+          else if (/水分|お水|飲み物/.test(msg)) Behavior.setPose('drink', null);
         }
-      }, 24000);
+      }, 19000);
 
       /* ==================================================================
          13. お知らせ・コイン・ミッション
          ================================================================== */
       const newsList = [
-        { date: '2026.12.20', text: '送信すると言葉の吹き出しがマロンのもとへ飛んでいき、頭上に返答が返ってくるようになったワン🐾' },
-        { date: '2026.12.20', text: 'じっとおすわり・ふせ・甘える・ねんねが自然にランダムで切り替わる落ち着いたお部屋になったワン✨' },
-        { date: '2026.12.20', text: 'スッキリ見守りモード✨・いっしょに作業タイマー⏱️が使えるようになったワン！' },
-        { date: '2026.12.16', text: '2.5D立体レイヤー（傾き＆指視差、時間帯の窓光・接地影）に対応したワン！' }
+        { date: '2026.12.20', text: '3Dマロンの全11しぐさ（のび〜っ・なでなで・窓を眺める・おやつ・お水・お散歩・すやすや寝言）が勢揃いしたワン🐾' },
+        { date: '2026.12.20', text: '送信すると言葉の吹き出しがマロンのもとへゆっくり飛んでいき、頭上に返答が返ってくるようになったワン✨' },
+        { date: '2026.12.20', text: 'スッキリ見守りモード✨・いっしょに作業タイマー⏱️が使えるようになったワン！' }
       ];
 
       const newsModal = document.getElementById('newsModal');

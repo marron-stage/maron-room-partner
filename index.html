@@ -1191,6 +1191,21 @@
       0% { opacity: 0; transform: translateX(-50%) scale(0.86); }
       100% { opacity: 1; transform: translateX(-50%) scale(1); }
     }
+
+    /* スマホ横画面（高さが低いランドスケープ）向けのスリムHUD調整 */
+    @media (max-height: 500px) and (orientation: landscape) {
+      #tab-bar { top: calc(6px + var(--safe-top)); padding: 3px 4px; }
+      .tab-btn { padding: 4px 9px; font-size: 0.7rem; }
+      .home-top-left, .home-top-right { top: calc(44px + var(--safe-top)); }
+      .home-clock-widget { padding: 5px 10px; border-radius: 13px; }
+      .home-clock { font-size: 1.15rem; }
+      .home-date { font-size: 0.58rem; }
+      .icon-pill-btn { width: 32px; height: 32px; font-size: 0.88rem; }
+      #partnerDock { bottom: calc(8px + var(--safe-bottom)); width: min(82vw, 400px); }
+      .voice-input-bar { padding: 4px 5px; }
+      .dock-icon-btn { width: 32px; height: 32px; font-size: 0.88rem; }
+      #chatSendBtn { padding: 6px 11px; font-size: 0.72rem; }
+    }
   </style>
 </head>
 <body>
@@ -1547,7 +1562,7 @@
       loadRepliesJson();
 
       /* ==================================================================
-         2. Web Audio API 統合エンジン（HTTPはWeb Audio統合、file://は安全フォールバック）
+         2. Web Audio API 統合エンジン（iOS Safari対応：BGMはAudioBuffer再生で動画と完全共存！）
          ================================================================== */
       const homeAudio = document.getElementById('homeAudio');
       const sleepBgmAudio = document.getElementById('sleepBgmAudio');
@@ -1555,6 +1570,8 @@
       const sleepVideo = document.getElementById('sleepVideo');
       const talkVideo = document.getElementById('counselingVideo');
       const isFileProtocol = location.protocol === 'file:';
+      const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const fileProtocolBanner = document.getElementById('fileProtocolBanner');
       if (isFileProtocol && fileProtocolBanner) fileProtocolBanner.style.display = 'block';
 
@@ -1566,6 +1583,13 @@
         videoGain: null,
         sfxGain: null,
         connectedElements: new WeakSet(),
+        bgmBuffers: {},
+        bgmLoading: {},
+        activeBgmSource: null,
+        activeBgmUrl: '',
+        activeBgmLoop: true,
+        activeBgmOnEnded: null,
+        usingBufferBgm: false,
         duckTimer: null,
         baseBgmGain: 0.22,
         usingWebAudioMedia: false,
@@ -1595,7 +1619,9 @@
               this.sfxGain.gain.value = 0.72;
               this.sfxGain.connect(this.masterGain);
 
-              if (!isFileProtocol) {
+              // iOSではcreateMediaElementSource+動画src切替で音が消えるWebKit不具合を回避し、
+              // BGMはAudioBufferSourceNode、動画はネイティブ音声で完全共存させる
+              if (!isFileProtocol && !isIOS) {
                 const ok1 = this.connectMediaElement(homeAudio, this.bgmGain);
                 const ok2 = this.connectMediaElement(sleepBgmAudio, this.bgmGain);
                 this.connectMediaElement(marronHomeVideo, this.homeVideoGain);
@@ -1605,9 +1631,20 @@
               }
             }
           }
-          if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-          }
+            if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+              this.ctx.resume().catch(() => {});
+            }
+            // iOS Safari向け：ユーザー操作同期中に1サンプル無音バッファを鳴らし、非同期fetch後のBGM再生を確実化
+            if (this.ctx && !this._iosUnlocked) {
+              try {
+                const silentBuf = this.ctx.createBuffer(1, 1, 22050);
+                const silentSrc = this.ctx.createBufferSource();
+                silentSrc.buffer = silentBuf;
+                silentSrc.connect(this.masterGain);
+                silentSrc.start(0);
+                this._iosUnlocked = true;
+              } catch (e) {}
+            }
           if (!this.usingWebAudioMedia) {
             if (homeAudio) homeAudio.volume = this.baseBgmGain;
             if (sleepBgmAudio) sleepBgmAudio.volume = this.baseBgmGain;
@@ -1629,9 +1666,111 @@
           }
         },
 
+        // iOS/HTTPS向け：BGMをAudioBufferでデコード再生（<video>再生で絶対に強制停止されない！）
+        async loadBgmBuffer(url) {
+          if (this.bgmBuffers[url]) return this.bgmBuffers[url];
+          if (this.bgmLoading[url]) return this.bgmLoading[url];
+          const p = (async () => {
+            try {
+              const res = await fetch(url);
+              if (!res.ok) return null;
+              const arr = await res.arrayBuffer();
+              const ctx = this.init();
+              if (!ctx) return null;
+              const decoded = await ctx.decodeAudioData(arr);
+              this.bgmBuffers[url] = decoded;
+              return decoded;
+            } catch (e) {
+              return null;
+            } finally {
+              delete this.bgmLoading[url];
+            }
+          })();
+          this.bgmLoading[url] = p;
+          return p;
+        },
+
+        stopBufferBgm() {
+          if (this.activeBgmSource) {
+            try {
+              this.activeBgmSource.onended = null;
+              this.activeBgmSource.stop();
+              this.activeBgmSource.disconnect();
+            } catch (e) {}
+            this.activeBgmSource = null;
+          }
+          this.activeBgmUrl = '';
+          this.usingBufferBgm = false;
+        },
+
+        async playBgmTrack(url, { loop = true, gain = 0.22, fallbackEl = homeAudio, onEnded = null } = {}) {
+          this.init();
+          this.baseBgmGain = gain;
+          if (this.ctx && this.bgmGain) {
+            this.bgmGain.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.25);
+          }
+
+          // HTTP/HTTPS環境ではWeb Audioバッファ再生を優先（特にiOSで動画と同時再生しても絶対に止まらない）
+          if (!isFileProtocol && this.ctx && this.bgmGain) {
+            if (this.usingBufferBgm && this.activeBgmUrl === url && this.activeBgmSource) {
+              return true;
+            }
+            // デコード待ちの間も待たせないよう、非iOSは先にロード完了を待って滑らかに開始
+            const buf = await this.loadBgmBuffer(url);
+            // 読み込み中に停止・別タブ切替された場合は再生しない
+            const stillWanted = (fallbackEl === homeAudio && isHomeBgmOn && currentActiveRoom === 'home-room') ||
+                                (fallbackEl === sleepBgmAudio && isSleepSoundOn && currentActiveRoom === 'sleep-room');
+            if (!stillWanted || document.hidden) return false;
+
+            if (buf && this.ctx) {
+              if (this.ctx.state === 'suspended') {
+                await this.ctx.resume().catch(() => {});
+              }
+              this.stopBufferBgm();
+              if (homeAudio) homeAudio.pause();
+              if (sleepBgmAudio) sleepBgmAudio.pause();
+
+              const src = this.ctx.createBufferSource();
+              src.buffer = buf;
+              src.loop = loop;
+              src.connect(this.bgmGain);
+              src.onended = () => {
+                if (this.activeBgmSource === src && !loop && onEnded) {
+                  this.activeBgmSource = null;
+                  onEnded();
+                }
+              };
+              src.start(0);
+              this.activeBgmSource = src;
+              this.activeBgmUrl = url;
+              this.activeBgmLoop = loop;
+              this.activeBgmOnEnded = onEnded;
+              this.usingBufferBgm = true;
+              return true;
+            }
+          }
+
+          // フォールバック（file://環境など）
+          if (fallbackEl) {
+            this.stopBufferBgm();
+            if (fallbackEl.getAttribute('src') !== url) {
+              fallbackEl.setAttribute('src', url);
+            }
+            fallbackEl.loop = loop;
+            if (!this.usingWebAudioMedia) fallbackEl.volume = gain;
+            try {
+              await fallbackEl.play();
+              return true;
+            } catch (e) {
+              return false;
+            }
+          }
+          return false;
+        },
+
         duckBgm(durationMs = 1600, factor = 0.45) {
           clearTimeout(this.duckTimer);
-          if (this.usingWebAudioMedia && this.ctx && this.bgmGain) {
+          if ((this.usingBufferBgm || this.usingWebAudioMedia) && this.ctx && this.bgmGain) {
             const now = this.ctx.currentTime;
             this.bgmGain.gain.cancelScheduledValues(now);
             this.bgmGain.gain.setTargetAtTime(this.baseBgmGain * factor, now, 0.08);
@@ -1650,11 +1789,30 @@
 
         fadeBgmTo(targetVal, timeConst = 0.25) {
           this.baseBgmGain = targetVal;
-          if (this.usingWebAudioMedia && this.ctx && this.bgmGain) {
+          if ((this.usingBufferBgm || this.usingWebAudioMedia) && this.ctx && this.bgmGain) {
             this.bgmGain.gain.setTargetAtTime(targetVal, this.ctx.currentTime, timeConst);
           } else {
             if (homeAudio) homeAudio.volume = Math.max(0, Math.min(1, targetVal));
             if (sleepBgmAudio) sleepBgmAudio.volume = Math.max(0, Math.min(1, targetVal));
+          }
+        },
+
+        // iOSなどで画面復帰・タップ時にAudioContext(suspended/interrupted)や動画音声が眠っていたらそっと起こす
+        ensureAlive() {
+          if (!isUnlocked || document.hidden) return;
+          if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+            this.ctx.resume().catch(() => {});
+          }
+          if (currentActiveRoom === 'home-room') {
+            if (marronHomeVideo && marronHomeVideo.muted) {
+              marronHomeVideo.muted = false;
+            }
+            if (marronHomeVideo && marronHomeVideo.paused && marronHomeVideo.getAttribute('src')) {
+              marronHomeVideo.play().catch(() => {});
+            }
+            if (isHomeBgmOn && !this.activeBgmSource && (!homeAudio || homeAudio.paused)) {
+              updateHomeBgmByTime(true);
+            }
           }
         },
 
@@ -1677,6 +1835,10 @@
           } catch (e) {}
         }
       };
+
+      // タップ時にiOSの一時停止オーディオを自動復帰
+      window.addEventListener('pointerdown', () => AudioEngine.ensureAlive(), { passive: true });
+      window.addEventListener('touchend', () => AudioEngine.ensureAlive(), { passive: true });
 
       [homeAudio, sleepBgmAudio, marronHomeVideo, sleepVideo, talkVideo].forEach(el => {
         if (!el) return;
@@ -2126,17 +2288,14 @@
       }
 
       function updateHomeBgmByTime(forcePlay = false) {
-        if (!homeAudio || !isUnlocked || currentActiveRoom !== 'home-room') return;
+        if (!isUnlocked || currentActiveRoom !== 'home-room') return;
         const cat = getEffectiveCategory();
         if (currentBgmCategory !== cat || forcePlay) {
           currentBgmCategory = cat;
           const targetSrc = ASSETS.bgm[cat] || ASSETS.bgm.day;
-          if (homeAudio.getAttribute('src') !== targetSrc) {
-            homeAudio.setAttribute('src', targetSrc);
-            homeAudio.load();
+          if (isHomeBgmOn) {
+            AudioEngine.playBgmTrack(targetSrc, { loop: true, gain: 0.22, fallbackEl: homeAudio });
           }
-          AudioEngine.fadeBgmTo(0.26, 0.35);
-          if (isHomeBgmOn) homeAudio.play().catch(() => {});
         }
       }
 
@@ -2427,7 +2586,10 @@
         idleTimer: null,
 
         getSpot() {
-          // もう少し手前（カーペット手前寄り）に配置して寄り添い感を高める
+          const isCompactLandscape = isLandscapeView() && window.innerHeight <= 500;
+          if (isCompactLandscape) {
+            return { x: 0.53, y: 0.80 };
+          }
           if (isLandscapeView()) {
             return { x: 0.53, y: 0.84 };
           }
@@ -2445,14 +2607,12 @@
           this.currentVideoKey = resolved;
           marronHomeVideo.onended = onEnded;
           marronHomeVideo.loop = loop;
-          // ロック解除後のお家部屋では動画内の実音声をそのまま鳴らす
           marronHomeVideo.muted = shouldMute;
           if (marronHomeVideo.getAttribute('src') !== url) {
+            // iOSでユーザー許可状態がリセットされにくいようload()は呼ばずsrc直接更新
             marronHomeVideo.setAttribute('src', url);
-            marronHomeVideo.load();
           }
           marronHomeVideo.play().catch(() => {
-            // 自動再生ブロック時のみ一時的にミュートで映像を継続
             marronHomeVideo.muted = true;
             marronHomeVideo.play().catch(() => {});
           });
@@ -2555,12 +2715,17 @@
           if (currentActiveRoom !== 'home-room') return;
           const spot = this.getSpot();
 
-          // 全動画で子犬の体格を均一に保つ（maron_3d_sitなど画角差がある動画だけ微調整係数を使用）
+          // スマホ横画面・スマホ縦画面・iPad・PCすべてで部屋(ソファー)に対する子犬比率を一定に保つ
           const aspect = LiveMetrics.aspect || (9 / 16);
           const tuning = VIDEO_TUNING[this.currentVideoKey] || { scale: 1.0, anchorY: 76.5 };
-          const baseH = isLandscapeView()
-            ? Math.max(390, Math.min(540, window.innerHeight * 0.64))
-            : Math.max(380, Math.min(530, window.innerHeight * 0.54));
+          let baseH;
+          if (isLandscapeView()) {
+            // スマホ横画面（高さ375〜430px）でもソファーより小さい可愛い子犬サイズに収める
+            const ratio = window.innerHeight <= 500 ? 0.56 : 0.62;
+            baseH = Math.max(180, Math.min(540, window.innerHeight * ratio));
+          } else {
+            baseH = Math.max(240, Math.min(520, Math.min(window.innerHeight * 0.50, window.innerWidth * 0.96)));
+          }
           const displayH = baseH * tuning.scale;
           const displayW = displayH * aspect;
 
@@ -2594,10 +2759,10 @@
             homeBubble.style.bottom = `${bubbleBottomPct.toFixed(1)}%`;
           }
 
-          // 接地影（オフ時はZ=0、オン時は傾き連動）
+          // 接地影（スマホ横画面でも子犬サイズに素直に比例）
           const baseShadowW = displayW * (isLowPose ? 0.78 : 0.68);
-          const shadowW = Math.max(140, Math.min(240, baseShadowW));
-          const shadowH = Math.max(32, shadowW * (isLowPose ? 0.26 : 0.22));
+          const shadowW = Math.max(76, Math.min(240, baseShadowW));
+          const shadowH = Math.max(18, shadowW * (isLowPose ? 0.26 : 0.22));
           const shadowOpacity = isLowPose ? 0.90 : 0.84;
 
           const shadowDir = {
@@ -3079,6 +3244,7 @@
       let isSleepSoundOn = false, isLightOff = false;
 
       function stopAllAudio() {
+        AudioEngine.stopBufferBgm();
         homeAudio.pause();
         isHomeBgmOn = false;
         syncBgmBtnUI();
@@ -3095,7 +3261,7 @@
         AudioEngine.init();
         isHomeBgmOn = !isHomeBgmOn;
         if (isHomeBgmOn) updateHomeBgmByTime(true);
-        else homeAudio.pause();
+        else { AudioEngine.stopBufferBgm(); homeAudio.pause(); }
         syncBgmBtnUI();
       });
 
@@ -3152,11 +3318,26 @@
 
       const sleepPlaylist = [ASSETS.bgm.midnight, ASSETS.bgm.night, ASSETS.bgm.sunset];
       let sleepTrackIdx = 0;
+
+      function playNextSleepTrack() {
+        if (!isSleepSoundOn || currentActiveRoom !== 'sleep-room') return;
+        const url = sleepPlaylist[sleepTrackIdx];
+        AudioEngine.playBgmTrack(url, {
+          loop: false,
+          gain: 0.24,
+          fallbackEl: sleepBgmAudio,
+          onEnded: () => {
+            if (!isSleepSoundOn) return;
+            sleepTrackIdx = (sleepTrackIdx + 1) % sleepPlaylist.length;
+            playNextSleepTrack();
+          }
+        });
+      }
+
       sleepBgmAudio.addEventListener('ended', () => {
-        if (!isSleepSoundOn) return;
+        if (!isSleepSoundOn || AudioEngine.usingBufferBgm) return;
         sleepTrackIdx = (sleepTrackIdx + 1) % sleepPlaylist.length;
-        sleepBgmAudio.src = sleepPlaylist[sleepTrackIdx];
-        sleepBgmAudio.play().catch(() => {});
+        playNextSleepTrack();
       });
 
       lightToggleBtn.addEventListener('click', () => {
@@ -3170,13 +3351,11 @@
         AudioEngine.init();
         isSleepSoundOn = !isSleepSoundOn;
         if (isSleepSoundOn) {
-          if (!sleepBgmAudio.src) sleepBgmAudio.src = sleepPlaylist[sleepTrackIdx];
-          AudioEngine.fadeBgmTo(0.24, 0.3);
-          sleepBgmAudio.play().then(() => {
-            soundToggleBtn.textContent = '🔇 BGM停止';
-            soundToggleBtn.classList.add('active');
-          }).catch(() => { isSleepSoundOn = false; });
+          soundToggleBtn.textContent = '🔇 BGM停止';
+          soundToggleBtn.classList.add('active');
+          playNextSleepTrack();
         } else {
+          AudioEngine.stopBufferBgm();
           sleepBgmAudio.pause();
           soundToggleBtn.textContent = '🎵 添い寝BGM';
           soundToggleBtn.classList.remove('active');

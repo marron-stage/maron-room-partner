@@ -273,28 +273,15 @@
       position: absolute;
       inset: 0;
       overflow: hidden;
-      perspective: 860px;
-      perspective-origin: 50% 54%;
     }
 
-    /* 裸眼3D ジオラマ空間コンテナ（Z軸の奥行きと傾き連動3Dチルトで立体錯視を生む） */
-    #dioramaWorld {
-      position: absolute;
-      inset: 0;
-      transform-style: preserve-3d;
-      will-change: transform;
-    }
-
-    /* Layer 0: 水彩背景（奥の壁・床：Z = -140px） */
+    /* Layer 0: 水彩背景（縦・横レスポンシブ & クロスフェード） */
     #bgLayerWrap {
       position: absolute;
-      inset: -8%;
-      width: 116%;
-      height: 116%;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       z-index: 1;
-      transform: translate3d(0, 0, -140px) scale(1.19);
-      transform-origin: center center;
-      will-change: transform;
     }
 
     .room-bg-img {
@@ -310,29 +297,26 @@
     }
     .room-bg-img.visible { opacity: 1; }
 
-    /* Layer 1: 時間帯ごとの窓光・木漏れ日・夕焼け・夜の灯り（Z = -75px） */
-    #atmosphereBackCanvas {
+    /* Layer 1: 時間帯ごとの窓光・木漏れ日・夕焼け・夜の灯り・光粒子（1枚統合で軽量） */
+    #atmosphereCanvas {
       position: absolute;
-      inset: -5%;
-      width: 110%;
-      height: 110%;
+      inset: 0;
+      width: 100%;
+      height: 100%;
       z-index: 4;
       pointer-events: none;
-      transform: translate3d(0, 0, -75px) scale(1.10);
-      will-change: transform;
     }
 
-    /* Layer 2: カーペット上の柔らかい接地影（床面：Z = 0px） */
+    /* Layer 2: カーペット上の柔らかい接地影 */
     #marronShadowWrap {
       position: absolute;
       left: 50%;
-      top: 75%;
-      width: 170px;
-      height: 44px;
-      transform: translate3d(-50%, -50%, 0px);
+      top: 81%;
+      width: 160px;
+      height: 36px;
+      transform: translate(-50%, -50%);
       z-index: 12;
       pointer-events: none;
-      will-change: transform, opacity, width, height;
     }
 
     .shadow-ambient {
@@ -354,23 +338,21 @@
       filter: blur(3px);
     }
 
-    /* Layer 3: マロン本体（背景より手前の独立レイヤー：Z = +36px で飛び出し感を生む） */
+    /* Layer 3: マロン本体 */
     #marronSpot {
       position: absolute;
       left: 50%;
-      top: 75%;
+      top: 81%;
       cursor: pointer;
       z-index: 18;
       overflow: visible;
       touch-action: none;
-      transform-style: preserve-3d;
-      will-change: transform, left, top;
     }
 
     #marronCanvasWrap {
       display: block;
-      will-change: transform;
-      transform-origin: center 76%;
+      width: 100%;
+      height: 100%;
     }
 
     #marronCanvas {
@@ -378,15 +360,15 @@
       width: 100%;
       height: 100%;
       pointer-events: none;
-      filter: drop-shadow(0 8px 14px rgba(58, 38, 22, 0.16));
+      filter: drop-shadow(0 6px 12px rgba(58, 38, 22, 0.14));
     }
 
-    /* マロンの吹き出し（さらにわずかに手前へ浮かせて3D立体感を強調） */
+    /* マロンの吹き出し */
     #homeBubble {
       position: absolute;
-      bottom: 86%;
+      bottom: 84%;
       left: 50%;
-      transform: translate3d(-50%, 0, 26px);
+      transform: translateX(-50%);
       max-width: min(84vw, 310px);
       width: max-content;
       background: rgba(255, 252, 246, 0.95);
@@ -400,7 +382,7 @@
       font-weight: 700;
       color: #2f4b2f;
       text-align: center;
-      box-shadow: 0 8px 22px rgba(62, 43, 28, 0.18);
+      box-shadow: 0 8px 22px rgba(62, 43, 28, 0.16);
       display: none;
       z-index: 40;
       pointer-events: none;
@@ -416,62 +398,6 @@
       border-width: 8px 7px 0;
       border-style: solid;
       border-color: var(--leaf-light) transparent transparent;
-    }
-
-    /* Layer 4: 手前の観葉植物・家具ボケ前景（Z = +112px：スプリットデプス錯視の要！） */
-    #foregroundParallax {
-      position: absolute;
-      inset: -6%;
-      width: 112%;
-      height: 112%;
-      z-index: 24;
-      pointer-events: none;
-      transform: translate3d(0, 0, 112px) scale(0.87);
-      will-change: transform;
-    }
-
-    .fg-vignette-plant-left {
-      position: absolute;
-      left: -22px;
-      bottom: -22px;
-      width: clamp(120px, 24vw, 230px);
-      height: auto;
-      opacity: 0.56;
-      filter: blur(2.6px);
-      transition: filter 0.8s ease;
-    }
-
-    .fg-vignette-corner-right {
-      position: absolute;
-      right: -24px;
-      bottom: -20px;
-      width: clamp(128px, 25vw, 240px);
-      height: auto;
-      opacity: 0.44;
-      filter: blur(3.0px);
-      transition: filter 0.8s ease;
-    }
-
-    /* 裸眼3D錯視を強めるやわらかな手前フレーム（画面端の微細奥行きビネット） */
-    .depth-window-frame {
-      position: absolute;
-      inset: 0;
-      z-index: 25;
-      pointer-events: none;
-      box-shadow: inset 0 0 46px rgba(56, 38, 24, 0.16);
-      border-radius: 0;
-    }
-
-    /* Layer 5: 手前の光粒子（Z = +142px：カメラのすぐ手前を舞う） */
-    #atmosphereFrontCanvas {
-      position: absolute;
-      inset: -4%;
-      width: 108%;
-      height: 108%;
-      z-index: 26;
-      pointer-events: none;
-      transform: translate3d(0, 0, 142px) scale(0.84);
-      will-change: transform;
     }
 
     #paperGrainOverlay {
@@ -1253,41 +1179,25 @@
     <!-- 1. お家部屋（スマホ向けスッキリ2.5D水彩ステージ） -->
     <section id="home-room" class="room-panel active">
       <div id="roomStage">
-        <div id="dioramaWorld">
-          <div id="bgLayerWrap">
-            <div id="roomBgA" class="room-bg-img visible"></div>
-            <div id="roomBgB" class="room-bg-img"></div>
-          </div>
-
-          <canvas id="atmosphereBackCanvas"></canvas>
-
-          <div id="marronShadowWrap">
-            <div class="shadow-ambient" id="shadowAmbient"></div>
-            <div class="shadow-core" id="shadowCore"></div>
-          </div>
-
-          <div id="marronSpot">
-            <div id="homeBubble"></div>
-            <div id="marronCanvasWrap">
-              <canvas id="marronCanvas"></canvas>
-            </div>
-          </div>
-
-          <div id="foregroundParallax">
-            <svg class="fg-vignette-plant-left" id="fgPlantLeft" viewBox="0 0 240 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M-10 225 C12 162, 54 128, 128 118 C92 162, 68 194, 34 230 Z" fill="#4f6d46" opacity="0.62"/>
-              <path d="M-18 190 C-2 120, 26 70, 96 42 C72 104, 48 148, 14 210 Z" fill="#5e7f52" opacity="0.56"/>
-              <path d="M24 232 C64 178, 114 156, 190 166 C142 198, 108 218, 66 238 Z" fill="#6b8a5b" opacity="0.48"/>
-            </svg>
-            <svg class="fg-vignette-corner-right" id="fgCornerRight" viewBox="0 0 260 220" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-              <path d="M90 230 C118 170, 168 134, 272 122 L272 232 Z" fill="#9a7554" opacity="0.44"/>
-              <path d="M148 232 C170 184, 206 154, 272 146 L272 232 Z" fill="#77573c" opacity="0.38"/>
-            </svg>
-          </div>
-
-          <canvas id="atmosphereFrontCanvas"></canvas>
+        <div id="bgLayerWrap">
+          <div id="roomBgA" class="room-bg-img visible"></div>
+          <div id="roomBgB" class="room-bg-img"></div>
         </div>
-        <div class="depth-window-frame"></div>
+
+        <canvas id="atmosphereCanvas"></canvas>
+
+        <div id="marronShadowWrap">
+          <div class="shadow-ambient" id="shadowAmbient"></div>
+          <div class="shadow-core" id="shadowCore"></div>
+        </div>
+
+        <div id="marronSpot">
+          <div id="homeBubble"></div>
+          <div id="marronCanvasWrap">
+            <canvas id="marronCanvas"></canvas>
+          </div>
+        </div>
+
         <div id="paperGrainOverlay"></div>
       </div>
 
@@ -1340,11 +1250,9 @@
         </div>
 
         <div class="drawer-section">
-          <span class="drawer-label">🔊 音と裸眼3D立体表示</span>
+          <span class="drawer-label">🔊 BGM</span>
           <div class="drawer-row">
             <button id="homeBgmBtn" class="mini-chip active">🎵 BGMオン</button>
-            <button id="gyroBtn" class="mini-chip">🧭 傾き連動</button>
-            <button id="depth3dBtn" class="mini-chip active">🧊 裸眼3D:標準</button>
           </div>
         </div>
 
@@ -1958,297 +1866,152 @@
       });
 
       /* ==================================================================
-         5. 裸眼3D ジオラマ視差エンジン（CSS 3D透視投影＋傾き＋指＋自動のぞき込み）
+         5. 時間帯の空気感・木漏れ日・夕焼け・夜照明・光粒子レンダラー（軽量1枚Canvas）
          ================================================================== */
-      const dioramaWorld = document.getElementById('dioramaWorld');
-      const bgLayerWrap = document.getElementById('bgLayerWrap');
-      const atmosphereBackCanvas = document.getElementById('atmosphereBackCanvas');
-      const atmosphereFrontCanvas = document.getElementById('atmosphereFrontCanvas');
-      const foregroundParallax = document.getElementById('foregroundParallax');
-      const fgPlantLeft = document.getElementById('fgPlantLeft');
-      const fgCornerRight = document.getElementById('fgCornerRight');
-      const gyroBtn = document.getElementById('gyroBtn');
-      const depth3dBtn = document.getElementById('depth3dBtn');
-
-      const Parallax = {
-        targetX: 0, targetY: 0, currentX: 0, currentY: 0,
-        gyroEnabled: false, baseBeta: null, baseGamma: null,
-        depthMode: 'standard', // 'off' | 'standard' | 'strong'
-
-        setPointerNormalized(nx, ny) {
-          if (this.gyroEnabled || this.depthMode === 'off') return;
-          this.targetX = Math.max(-1, Math.min(1, nx));
-          this.targetY = Math.max(-1, Math.min(1, ny));
-        },
-
-        handleOrientation(e) {
-          if (this.depthMode === 'off') return;
-          if (e.gamma === null || e.beta === null) return;
-          const angle = (screen.orientation && typeof screen.orientation.angle === 'number')
-            ? screen.orientation.angle : (window.orientation || 0);
-          let rawX = e.gamma, rawY = e.beta;
-          if (angle === 90) { rawX = e.beta; rawY = -e.gamma; }
-          else if (angle === -90 || angle === 270) { rawX = -e.beta; rawY = e.gamma; }
-
-          if (this.baseGamma === null) {
-            this.baseGamma = rawX; this.baseBeta = rawY;
-          } else {
-            this.baseGamma += (rawX - this.baseGamma) * 0.008;
-            this.baseBeta += (rawY - this.baseBeta) * 0.008;
-          }
-          this.targetX = Math.max(-1, Math.min(1, (rawX - this.baseGamma) / 20));
-          this.targetY = Math.max(-1, Math.min(1, (rawY - this.baseBeta) / 18));
-        },
-
-        toggleDepthMode() {
-          const order = ['off', 'standard', 'strong'];
-          const next = order[(order.indexOf(this.depthMode) + 1) % order.length];
-          this.depthMode = next;
-
-          if (next === 'off') {
-            this.targetX = 0; this.targetY = 0;
-            depth3dBtn.textContent = '🧊 裸眼3D:オフ';
-            depth3dBtn.classList.remove('active');
-            showBubble('裸眼3Dをオフにして、落ち着いたフラット表示にしたワン🐾', 2800);
-          } else if (next === 'standard') {
-            depth3dBtn.textContent = '🧊 裸眼3D:標準';
-            depth3dBtn.classList.add('active');
-            showBubble('裸眼3Dを標準のやさしい立体感にしたワン🐾', 2800);
-          } else {
-            depth3dBtn.textContent = '🧊 裸眼3D:つよめ';
-            depth3dBtn.classList.add('active');
-            showBubble('裸眼3Dをつよめにしたワン！スマホを少し傾けるか動かしてみてね✨', 3200);
-          }
-        },
-
-        async toggleGyro() {
-          if (this.gyroEnabled) {
-            this.gyroEnabled = false;
-            window.removeEventListener('deviceorientation', this._boundOrient);
-            gyroBtn.textContent = '🧭 傾き連動';
-            gyroBtn.classList.remove('active');
-            return;
-          }
-          if (typeof DeviceOrientationEvent === 'undefined') {
-            showBubble('この端末では指やマウスの動きで裸眼3Dを楽しめるワン🐾', 3000);
-            return;
-          }
-          try {
-            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-              const res = await DeviceOrientationEvent.requestPermission();
-              if (res !== 'granted') return;
-            }
-            if (this.depthMode === 'off') {
-              this.depthMode = 'standard';
-              depth3dBtn.textContent = '🧊 裸眼3D:標準';
-              depth3dBtn.classList.add('active');
-            }
-            this.baseBeta = null; this.baseGamma = null;
-            this._boundOrient = this.handleOrientation.bind(this);
-            window.addEventListener('deviceorientation', this._boundOrient);
-            this.gyroEnabled = true;
-            gyroBtn.textContent = '🧭 傾きON';
-            gyroBtn.classList.add('active');
-            showBubble('傾きに連動したワン！ゆっくり左右に傾けると立体的に見えるよ✨', 3200);
-          } catch (err) {}
-        },
-
-        update(timeSec) {
-          if (this.depthMode === 'off') {
-            this.currentX += (0 - this.currentX) * 0.14;
-            this.currentY += (0 - this.currentY) * 0.14;
-            dioramaWorld.style.transform = 'rotateX(0deg) rotateY(0deg)';
-            bgLayerWrap.style.transform = 'translate3d(0px, 0px, 0px) scale(1.02)';
-            atmosphereBackCanvas.style.transform = 'translate3d(0px, 0px, 0px) scale(1.0)';
-            foregroundParallax.style.transform = 'translate3d(0px, 0px, 0px) scale(1.0)';
-            atmosphereFrontCanvas.style.transform = 'translate3d(0px, 0px, 0px) scale(1.0)';
-            return;
-          }
-
-          const isStrong = this.depthMode === 'strong';
-          // 裸眼3D錯視を引き出す穏やかな「のぞき込み運動」（つよめ時は自動でゆっくり左右に回り込む）
-          const autoX = Math.sin(timeSec * (isStrong ? 0.72 : 0.45)) * (isStrong ? 0.28 : 0.08);
-          const autoY = Math.cos(timeSec * (isStrong ? 0.52 : 0.34)) * (isStrong ? 0.14 : 0.04);
-
-          const tx = Math.max(-1, Math.min(1, this.targetX + autoX));
-          const ty = Math.max(-1, Math.min(1, this.targetY + autoY));
-          this.currentX += (tx - this.currentX) * 0.09;
-          this.currentY += (ty - this.currentY) * 0.09;
-
-          const px = this.currentX, py = this.currentY;
-          const strength = isStrong ? 1.55 : 1.0;
-
-          // 本物の3D空間を左右・上下にわずかに回転（箱庭ジオラマ錯視の核心）
-          const rotY = (px * 5.2 * strength).toFixed(3);
-          const rotX = (-py * 3.4 * strength).toFixed(3);
-          dioramaWorld.style.transform = `rotateX(${rotX}deg) rotateY(${rotY}deg)`;
-
-          // 各Z軸レイヤーに透視差＋補助シフトを掛け合わせ、メガネなしで立体的に浮かせる
-          bgLayerWrap.style.transform = `translate3d(${(-px * 12 * strength).toFixed(2)}px, ${(-py * 8 * strength).toFixed(2)}px, ${isStrong ? -170 : -140}px) scale(${isStrong ? 1.24 : 1.19})`;
-          atmosphereBackCanvas.style.transform = `translate3d(${(-px * 7 * strength).toFixed(2)}px, ${(-py * 5 * strength).toFixed(2)}px, -75px) scale(1.10)`;
-          foregroundParallax.style.transform = `translate3d(${(px * 18 * strength).toFixed(2)}px, ${(py * 11 * strength).toFixed(2)}px, ${isStrong ? 132 : 112}px) scale(${isStrong ? 0.85 : 0.87})`;
-          atmosphereFrontCanvas.style.transform = `translate3d(${(px * 22 * strength).toFixed(2)}px, ${(py * 13 * strength).toFixed(2)}px, 142px) scale(0.84)`;
-        }
-      };
-
-      gyroBtn.addEventListener('click', () => Parallax.toggleGyro());
-      depth3dBtn.addEventListener('click', () => Parallax.toggleDepthMode());
-      document.getElementById('home-room').addEventListener('pointermove', (e) => {
-        if (currentActiveRoom !== 'home-room') return;
-        Parallax.setPointerNormalized((e.clientX / window.innerWidth - 0.5) * 2, (e.clientY / window.innerHeight - 0.5) * 2);
-      });
-
-      /* ==================================================================
-         6. 時間帯の空気感・木漏れ日・夕焼け・夜照明・粒子レンダラー
-         ================================================================== */
-      const backCtx = atmosphereBackCanvas.getContext('2d');
-      const frontCtx = atmosphereFrontCanvas.getContext('2d');
-      const backParticles = [];
-      const frontParticles = [];
+      const atmosphereCanvas = document.getElementById('atmosphereCanvas');
+      const atmoCtx = atmosphereCanvas.getContext('2d');
+      const particles = [];
 
       function initParticles() {
-        backParticles.length = 0; frontParticles.length = 0;
-        for (let i = 0; i < 26; i++) {
-          backParticles.push({ x: Math.random(), y: Math.random(), r: 1.4 + Math.random() * 2.5, vx: (Math.random() - 0.5) * 0.008, vy: -0.005 - Math.random() * 0.011, phase: Math.random() * 6.28 });
-        }
-        for (let i = 0; i < 14; i++) {
-          frontParticles.push({ x: Math.random(), y: Math.random(), r: 3.4 + Math.random() * 5.2, vx: (Math.random() - 0.5) * 0.011, vy: -0.004 - Math.random() * 0.009, phase: Math.random() * 6.28 });
+        particles.length = 0;
+        for (let i = 0; i < 22; i++) {
+          particles.push({
+            x: Math.random(),
+            y: Math.random(),
+            r: 1.5 + Math.random() * 2.8,
+            vx: (Math.random() - 0.5) * 0.008,
+            vy: -0.005 - Math.random() * 0.010,
+            phase: Math.random() * 6.28
+          });
         }
       }
       initParticles();
 
-      function resizeAtmosphereCanvases() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-        const w = Math.floor(window.innerWidth * 1.08);
-        const h = Math.floor(window.innerHeight * 1.08);
-        [atmosphereBackCanvas, atmosphereFrontCanvas].forEach(c => {
-          c.width = Math.floor(w * dpr);
-          c.height = Math.floor(h * dpr);
-          c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
-        });
+      function resizeAtmosphereCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        atmosphereCanvas.width = Math.floor(w * dpr);
+        atmosphereCanvas.height = Math.floor(h * dpr);
+        atmoCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-      resizeAtmosphereCanvases();
+      resizeAtmosphereCanvas();
 
       function isLandscapeView() { return window.innerWidth / window.innerHeight >= 1.05; }
 
       function renderAtmosphere(timeSec, dt) {
         if (currentActiveRoom !== 'home-room') return;
-        const w = window.innerWidth * 1.08;
-        const h = window.innerHeight * 1.08;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
         const wide = isLandscapeView();
         const cat = activeTimeCategory;
         const winX = wide ? w * 0.55 : w * 0.62;
         const winY = wide ? h * 0.28 : h * 0.24;
 
-        backCtx.clearRect(0, 0, w, h);
-        frontCtx.clearRect(0, 0, w, h);
+        atmoCtx.clearRect(0, 0, w, h);
 
         if (cat === 'morning' || cat === 'day' || cat === 'sunset') {
-          backCtx.save();
-          backCtx.globalCompositeOperation = 'screen';
+          atmoCtx.save();
+          atmoCtx.globalCompositeOperation = 'screen';
           const pal = {
-            morning: { inner: 'rgba(255, 250, 228, 0.24)', mid: 'rgba(255, 236, 188, 0.10)' },
-            day:     { inner: 'rgba(255, 252, 238, 0.19)', mid: 'rgba(255, 244, 210, 0.08)' },
-            sunset:  { inner: 'rgba(255, 182, 112, 0.30)', mid: 'rgba(246, 134, 72, 0.13)' }
+            morning: { inner: 'rgba(255, 250, 228, 0.22)', mid: 'rgba(255, 236, 188, 0.09)' },
+            day:     { inner: 'rgba(255, 252, 238, 0.17)', mid: 'rgba(255, 244, 210, 0.07)' },
+            sunset:  { inner: 'rgba(255, 182, 112, 0.28)', mid: 'rgba(246, 134, 72, 0.12)' }
           }[cat];
 
           [-0.07, 0.0, 0.07].forEach((off, idx) => {
-            const sway = Math.sin(timeSec * (0.45 + idx * 0.12) + idx) * 14;
+            const sway = Math.sin(timeSec * (0.45 + idx * 0.12) + idx) * 12;
             const sx = winX + off * w, sy = winY - h * 0.04;
             const spreadLeft = wide ? w * 0.28 : w * 0.42;
             const endY = h * 0.92, rayW = wide ? w * 0.11 : w * 0.16;
-            const grad = backCtx.createLinearGradient(sx, sy, sx - spreadLeft * 0.55, endY);
+            const grad = atmoCtx.createLinearGradient(sx, sy, sx - spreadLeft * 0.55, endY);
             grad.addColorStop(0, pal.inner);
             grad.addColorStop(0.55, pal.mid);
             grad.addColorStop(1, 'rgba(255, 240, 210, 0)');
-            backCtx.fillStyle = grad;
-            backCtx.beginPath();
-            backCtx.moveTo(sx - rayW * 0.45, sy);
-            backCtx.lineTo(sx + rayW * 0.45, sy);
-            backCtx.lineTo(sx - spreadLeft * 0.35 + rayW * 1.15 + sway, endY);
-            backCtx.lineTo(sx - spreadLeft * 0.72 - rayW * 0.55 + sway, endY);
-            backCtx.closePath();
-            backCtx.fill();
+            atmoCtx.fillStyle = grad;
+            atmoCtx.beginPath();
+            atmoCtx.moveTo(sx - rayW * 0.45, sy);
+            atmoCtx.lineTo(sx + rayW * 0.45, sy);
+            atmoCtx.lineTo(sx - spreadLeft * 0.35 + rayW * 1.15 + sway, endY);
+            atmoCtx.lineTo(sx - spreadLeft * 0.72 - rayW * 0.55 + sway, endY);
+            atmoCtx.closePath();
+            atmoCtx.fill();
           });
 
           if (cat === 'morning' || cat === 'day') {
-            for (let k = 0; k < 5; k++) {
-              const bx = (wide ? 0.50 : 0.54) * w + Math.sin(timeSec * 0.35 + k * 1.7) * 24 + (k - 2) * 36;
-              const by = (wide ? 0.74 : 0.68) * h + Math.cos(timeSec * 0.28 + k * 2.1) * 12;
-              const br = 22 + (k % 3) * 13;
-              const lg = backCtx.createRadialGradient(bx, by, 2, bx, by, br);
-              lg.addColorStop(0, cat === 'morning' ? 'rgba(255, 249, 224, 0.20)' : 'rgba(255, 253, 240, 0.14)');
+            for (let k = 0; k < 4; k++) {
+              const bx = (wide ? 0.50 : 0.54) * w + Math.sin(timeSec * 0.35 + k * 1.7) * 20 + (k - 1.5) * 38;
+              const by = (wide ? 0.74 : 0.68) * h + Math.cos(timeSec * 0.28 + k * 2.1) * 10;
+              const br = 22 + (k % 2) * 12;
+              const lg = atmoCtx.createRadialGradient(bx, by, 2, bx, by, br);
+              lg.addColorStop(0, cat === 'morning' ? 'rgba(255, 249, 224, 0.18)' : 'rgba(255, 253, 240, 0.13)');
               lg.addColorStop(1, 'rgba(255, 249, 224, 0)');
-              backCtx.fillStyle = lg;
-              backCtx.beginPath();
-              backCtx.ellipse(bx, by, br * 1.45, br * 0.62, -0.18, 0, Math.PI * 2);
-              backCtx.fill();
+              atmoCtx.fillStyle = lg;
+              atmoCtx.beginPath();
+              atmoCtx.ellipse(bx, by, br * 1.45, br * 0.62, -0.18, 0, Math.PI * 2);
+              atmoCtx.fill();
             }
           } else {
-            const sunG = backCtx.createRadialGradient(winX, winY + h * 0.08, 12, winX, winY + h * 0.1, w * 0.46);
-            sunG.addColorStop(0, 'rgba(255, 210, 145, 0.25)');
-            sunG.addColorStop(0.5, 'rgba(255, 148, 86, 0.10)');
+            const sunG = atmoCtx.createRadialGradient(winX, winY + h * 0.08, 12, winX, winY + h * 0.1, w * 0.44);
+            sunG.addColorStop(0, 'rgba(255, 210, 145, 0.24)');
+            sunG.addColorStop(0.5, 'rgba(255, 148, 86, 0.09)');
             sunG.addColorStop(1, 'rgba(255, 130, 70, 0)');
-            backCtx.fillStyle = sunG;
-            backCtx.fillRect(0, 0, w, h);
+            atmoCtx.fillStyle = sunG;
+            atmoCtx.fillRect(0, 0, w, h);
           }
-          backCtx.restore();
+          atmoCtx.restore();
         } else if (cat === 'night') {
-          backCtx.save();
-          backCtx.globalCompositeOperation = 'screen';
+          atmoCtx.save();
+          atmoCtx.globalCompositeOperation = 'screen';
           const flicker = 0.88 + Math.sin(timeSec * 2.1) * 0.05 + Math.sin(timeSec * 4.7) * 0.03;
           const lampX = wide ? w * 0.84 : w * 0.94;
           const lampY = wide ? h * 0.62 : h * 0.50;
           const lampR = wide ? w * 0.44 : w * 0.64;
-          const lampGrad = backCtx.createRadialGradient(lampX, lampY, 10, lampX, lampY, lampR);
+          const lampGrad = atmoCtx.createRadialGradient(lampX, lampY, 10, lampX, lampY, lampR);
           lampGrad.addColorStop(0, `rgba(255, 206, 134, ${(0.24 * flicker).toFixed(3)})`);
           lampGrad.addColorStop(0.45, `rgba(255, 176, 98, ${(0.11 * flicker).toFixed(3)})`);
           lampGrad.addColorStop(1, 'rgba(255, 160, 80, 0)');
-          backCtx.fillStyle = lampGrad;
-          backCtx.fillRect(0, 0, w, h);
-          backCtx.restore();
+          atmoCtx.fillStyle = lampGrad;
+          atmoCtx.fillRect(0, 0, w, h);
+          atmoCtx.restore();
         } else {
-          backCtx.save();
-          backCtx.globalCompositeOperation = 'screen';
-          const moonGrad = backCtx.createLinearGradient(winX, winY, winX - w * 0.16, h * 0.9);
+          atmoCtx.save();
+          atmoCtx.globalCompositeOperation = 'screen';
+          const moonGrad = atmoCtx.createLinearGradient(winX, winY, winX - w * 0.16, h * 0.9);
           moonGrad.addColorStop(0, 'rgba(164, 198, 255, 0.18)');
           moonGrad.addColorStop(0.6, 'rgba(128, 168, 238, 0.08)');
           moonGrad.addColorStop(1, 'rgba(110, 150, 220, 0)');
-          backCtx.fillStyle = moonGrad;
-          backCtx.beginPath();
-          backCtx.moveTo(winX - w * 0.1, winY);
-          backCtx.lineTo(winX + w * 0.1, winY);
-          backCtx.lineTo(winX + w * 0.14, h * 0.88);
-          backCtx.lineTo(winX - w * 0.28, h * 0.88);
-          backCtx.closePath();
-          backCtx.fill();
-          backCtx.restore();
+          atmoCtx.fillStyle = moonGrad;
+          atmoCtx.beginPath();
+          atmoCtx.moveTo(winX - w * 0.1, winY);
+          atmoCtx.lineTo(winX + w * 0.1, winY);
+          atmoCtx.lineTo(winX + w * 0.14, h * 0.88);
+          atmoCtx.lineTo(winX - w * 0.28, h * 0.88);
+          atmoCtx.closePath();
+          atmoCtx.fill();
+          atmoCtx.restore();
         }
 
         const pColor = {
           morning: '255, 250, 224', day: '255, 252, 238', sunset: '255, 212, 148', night: '255, 220, 162', midnight: '186, 215, 255'
         }[cat];
-
-        const drawParticles = (ctx, list, alphaScale) => {
-          for (const p of list) {
-            p.x += (p.vx + Math.sin(timeSec * 0.5 + p.phase) * 0.004) * dt;
-            p.y += p.vy * dt;
-            if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
-            if (p.x < -0.05) p.x = 1.05;
-            if (p.x > 1.05) p.x = -0.05;
-            const alpha = alphaScale * (0.45 + 0.55 * Math.sin(timeSec * 1.4 + p.phase));
-            const px = p.x * w, py = p.y * h;
-            const g = ctx.createRadialGradient(px, py, 0, px, py, p.r * 2.2);
-            g.addColorStop(0, `rgba(${pColor}, ${alpha.toFixed(3)})`);
-            g.addColorStop(1, `rgba(${pColor}, 0)`);
-            ctx.fillStyle = g;
-            ctx.beginPath();
-            ctx.arc(px, py, p.r * 2.2, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        };
-        drawParticles(backCtx, backParticles, cat === 'midnight' ? 0.34 : 0.46);
-        drawParticles(frontCtx, frontParticles, cat === 'midnight' ? 0.22 : 0.30);
+        const alphaScale = cat === 'midnight' ? 0.34 : 0.44;
+        for (const p of particles) {
+          p.x += (p.vx + Math.sin(timeSec * 0.5 + p.phase) * 0.004) * dt;
+          p.y += p.vy * dt;
+          if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+          if (p.x < -0.05) p.x = 1.05;
+          if (p.x > 1.05) p.x = -0.05;
+          const alpha = alphaScale * (0.45 + 0.55 * Math.sin(timeSec * 1.4 + p.phase));
+          const px = p.x * w, py = p.y * h;
+          const g = atmoCtx.createRadialGradient(px, py, 0, px, py, p.r * 2.2);
+          g.addColorStop(0, `rgba(${pColor}, ${alpha.toFixed(3)})`);
+          g.addColorStop(1, `rgba(${pColor}, 0)`);
+          atmoCtx.fillStyle = g;
+          atmoCtx.beginPath();
+          atmoCtx.arc(px, py, p.r * 2.2, 0, Math.PI * 2);
+          atmoCtx.fill();
+        }
       }
 
       /* ==================================================================
@@ -2282,19 +2045,6 @@
       }
       function getEffectiveCategory() {
         return forcedTimeCategory !== 'auto' ? forcedTimeCategory : getClockCategory(new Date().getHours());
-      }
-
-      function applyForegroundTint(cat) {
-        const tints = {
-          morning:  'blur(2.6px) brightness(1.06) saturate(1.05)',
-          day:      'blur(2.6px) brightness(1.08)',
-          sunset:   'blur(2.6px) sepia(0.28) saturate(1.25) brightness(0.95)',
-          night:    'blur(2.8px) sepia(0.18) brightness(0.76)',
-          midnight: 'blur(3.0px) hue-rotate(155deg) saturate(0.75) brightness(0.45)'
-        };
-        const f = tints[cat] || tints.day;
-        if (fgPlantLeft) fgPlantLeft.style.filter = f;
-        if (fgCornerRight) fgCornerRight.style.filter = f;
       }
 
       function setRoomBackgroundCrossfade(url) {
@@ -2332,17 +2082,18 @@
       function updateTimeAndRoom() {
         const now = new Date();
         const cat = getEffectiveCategory();
+        const changed = activeTimeCategory !== cat;
         activeTimeCategory = cat;
         const bgUrl = isLandscapeView() ? ASSETS.roomsWide[cat] : ASSETS.roomsPortrait[cat];
         setRoomBackgroundCrossfade(bgUrl);
         if (currentActiveRoom === 'sleep-room') updateSleepRoomBackground();
-        applyForegroundTint(cat);
 
         clockDisplay.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const days = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
         dateDisplay.textContent = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}.${String(now.getDate()).padStart(2, '0')} ${days[now.getDay()]}`;
         timeLabelBadge.textContent = forcedTimeCategory === 'auto' ? TIME_LABELS[cat] : `${TIME_LABELS[cat]}・試聴`;
 
+        if (changed && typeof Behavior !== 'undefined') Behavior.applyLayout();
         if (isHomeBgmOn && currentBgmCategory !== cat) updateHomeBgmByTime();
       }
 
@@ -2678,6 +2429,7 @@
             marronHomeVideo.muted = true;
             marronHomeVideo.play().catch(() => {});
           });
+          this.applyLayout();
         },
 
         syncActiveChip(poseKey) {
@@ -2773,16 +2525,13 @@
           }, delayMs);
         },
 
-        update() {
-          if (currentActiveRoom !== 'home-room') return;
+        // 毎フレームではなく動画切替・リサイズ・時間帯変化時だけDOMを更新して超軽量化
+        applyLayout() {
           const spot = this.getSpot();
-
-          // スマホ横画面・スマホ縦画面・iPad・PCすべてで部屋(ソファー)に対する子犬比率を一定に保つ
           const aspect = LiveMetrics.aspect || (9 / 16);
           const tuning = VIDEO_TUNING[this.currentVideoKey] || { scale: 1.0, anchorY: 76.5 };
           let baseH;
           if (isLandscapeView()) {
-            // スマホ横画面（高さ375〜430px）でもソファーより小さい可愛い子犬サイズに収める
             const ratio = window.innerHeight <= 500 ? 0.56 : 0.62;
             baseH = Math.max(180, Math.min(540, window.innerHeight * ratio));
           } else {
@@ -2790,38 +2539,22 @@
           }
           const displayH = baseH * tuning.scale;
           const displayW = displayH * aspect;
-
           const isLowPose = LOW_POSE_KEYS.has(this.currentVideoKey);
-          const isOff = Parallax.depthMode === 'off';
-          const isStrong = Parallax.depthMode === 'strong';
-          const strength = isOff ? 0 : (isStrong ? 1.55 : 1.0);
-          const marronZ = isOff ? 0 : (isStrong ? 52 : 36);
 
-          const screenX = spot.x * window.innerWidth + Parallax.currentX * 6 * strength;
-          const screenY = spot.y * window.innerHeight + Parallax.currentY * 3.5 * strength;
+          const screenX = spot.x * window.innerWidth;
+          const screenY = spot.y * window.innerHeight;
 
           marronSpot.style.width = `${displayW.toFixed(1)}px`;
           marronSpot.style.height = `${displayH.toFixed(1)}px`;
           marronSpot.style.left = `${screenX.toFixed(1)}px`;
           marronSpot.style.top = `${screenY.toFixed(1)}px`;
-
-          // 裸眼3Dオフ時は完全にフラット、オン時は手前Z配置＋カウンター回転
-          if (isOff) {
-            marronSpot.style.transform = `translate3d(-50%, -${tuning.anchorY}%, 0px)`;
-          } else {
-            const counterRotY = (-Parallax.currentX * 2.2 * strength).toFixed(2);
-            const counterRotX = (Parallax.currentY * 1.4 * strength).toFixed(2);
-            marronSpot.style.transform = `translate3d(-50%, -${tuning.anchorY}%, ${marronZ}px) rotateY(${counterRotY}deg) rotateX(${counterRotX}deg)`;
-          }
-          marronCanvasWrap.style.width = '100%';
-          marronCanvasWrap.style.height = '100%';
+          marronSpot.style.transform = `translate(-50%, -${tuning.anchorY}%)`;
 
           if (homeBubble) {
             const bubbleBottomPct = Math.min(88, Math.max(58, (1 - LiveMetrics.top) * 100 + 2));
             homeBubble.style.bottom = `${bubbleBottomPct.toFixed(1)}%`;
           }
 
-          // 接地影（スマホ横画面でも子犬サイズに素直に比例）
           const baseShadowW = displayW * (isLowPose ? 0.78 : 0.68);
           const shadowW = Math.max(76, Math.min(240, baseShadowW));
           const shadowH = Math.max(18, shadowW * (isLowPose ? 0.26 : 0.22));
@@ -2835,9 +2568,8 @@
             midnight: { ox: -4,  oy: 2, amb: 'rgba(16, 26, 48, 0.40)',  core: 'rgba(10, 16, 34, 0.50)' }
           }[activeTimeCategory];
 
-          marronShadowWrap.style.left = `${(screenX + shadowDir.ox - Parallax.currentX * 4 * strength).toFixed(1)}px`;
+          marronShadowWrap.style.left = `${(screenX + shadowDir.ox).toFixed(1)}px`;
           marronShadowWrap.style.top = `${(screenY + shadowDir.oy).toFixed(1)}px`;
-          marronShadowWrap.style.transform = `translate3d(-50%, -50%, ${isOff ? 0 : (isStrong ? 12 : 6)}px)`;
           marronShadowWrap.style.width = `${shadowW.toFixed(1)}px`;
           marronShadowWrap.style.height = `${shadowH.toFixed(1)}px`;
           marronShadowWrap.style.opacity = shadowOpacity.toFixed(3);
@@ -3501,8 +3233,9 @@
          15. メインループ
          ================================================================== */
       window.addEventListener('resize', () => {
-        resizeAtmosphereCanvases();
+        resizeAtmosphereCanvas();
         updateTimeAndRoom();
+        Behavior.applyLayout();
       });
 
       updateTimeAndRoom();
@@ -3511,6 +3244,7 @@
       syncBgmBtnUI();
       setInterval(updateTimeAndRoom, 1000);
       Behavior.setPose('sit', null);
+      Behavior.applyLayout();
       Behavior.scheduleNextRandomMoment();
 
       let lastFrameTs = performance.now();
@@ -3520,9 +3254,7 @@
         const timeSec = nowTs / 1000;
         if (!document.hidden) {
           if (currentActiveRoom === 'home-room') {
-            Parallax.update(timeSec);
             renderAtmosphere(timeSec, dt);
-            Behavior.update();
             renderHomeMarron();
           } else if (currentActiveRoom === 'sleep-room') {
             renderSleepMarron();
